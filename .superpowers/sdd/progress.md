@@ -45,3 +45,7 @@ Task 8: complete (commits 3c56779..5e118f0, review clean after fix)
 Task 9: complete (commits 9c405a0..98c0df4, review clean)
   Minor (defer to final review): `body as object` loose cast in storeRaw; pruneRawResponses not wired yet (Task 12 orchestrator wires it); integration test shares one ca sequentially.
   USER-RUN DEFERRED: Task 9 — `npm run test:integration` for snapshots.integration.test.ts (needs Postgres up + migrations applied).
+
+Task 10: complete (commits fae7cea..ab56bc1, review clean)
+  Adjudicated (plan-mandated, accepted for M0): `as unknown as any[]` cast on raw SQL rows (Important, but inherent to raw DISTINCT ON; integration test is the guard); failed/passed each call latestSafetyByToken (double query if both needed); no passedSafetyList test. Revisit in M1 dashboard work.
+  USER-RUN DEFERRED: Task 10 — `npm run test:integration` for tokens.integration.test.ts (needs Postgres).
