@@ -112,3 +112,7 @@ M1 Task 8: complete (commits e1cb13e..8615079, review clean after fix)
   Deviation (accepted): experimental.extensionAlias in next.config.mjs so webpack resolves @scanner/core's NodeNext .js->.ts specifiers (source-only package); reviewer judged it the right minimal fix.
   Minor (defer to final review): garbage numeric query params (NaN) silently no-op filters (plan-mandated); narrative POST doesn't 404 unknown ca; no try/catch was on req.json (now fixed).
   USER-RUN DEFERRED: narrative.integration.test.ts + live route checks.
+
+M1 Task 9: complete (commits 6a70f26..005e958, review clean)
+  Minor (defer to final review): dead safetyOnly state (setter never called — simplify or add third toggle); silent fetch failure (no refresh-failed indicator); <a> per row vs next/link; completeness rendered as text not styled badge. All brief-inherited.
+  USER-RUN DEFERRED: live dashboard render/poll check via npm run dev:web.
