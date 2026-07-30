@@ -15,3 +15,6 @@ export {
 export {
   DexScreenerAdapter, parseTokenPairs, DEXSCREENER_TOKENS_URL,
 } from './adapters/dexscreener.js';
+export {
+  HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity,
+} from './adapters/helius.js';
