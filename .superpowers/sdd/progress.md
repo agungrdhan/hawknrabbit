@@ -94,3 +94,9 @@ M1 Task 4: complete (commits b3e321f..b1d9d91, review clean)
 M1 Task 5: complete (commits f8c761f..777291d, review clean)
   Minor (defer to final review): LATERAL ORDER BY ts DESC has no id tie-break (codebase convention); mapRow redundantly re-wraps Dates (harmless); any[] cast (plan-mandated, driver-correct).
   USER-RUN DEFERRED: Task 5 — npm run test:integration for dashboard.integration.test.ts.
+
+M1 Task 6: complete (commits 866b049..562489c, review Needs-fixes -> fixed & verified)
+  Fixed (Important): scoringInput coalesces missing safety row to 'unknown' gates (was persisting nulls into score_history.gates for fresh tokens scored before first enrichment); scorer derives `complete` instead of hardcoding false; added NOSAFETY test. Plan updated.
+  Minor (defer to final review): scorer hand-builds GateResult shape (could share a normalization helper with gates.ts).
+  USER-RUN DEFERRED: live orchestrator run now also writes score_history (after migrate+seed).
+  === PART A (scoring backend) COMPLETE — 69/69 unit tests ===
