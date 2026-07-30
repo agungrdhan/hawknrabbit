@@ -1,46 +1,99 @@
 import {
-  DexScreenerAdapter, upsertToken, insertSnapshot, storeRaw, getEnv,
+  DexScreenerAdapter, HeliusAdapter, upsertToken, insertSnapshot, storeRaw, getEnv,
+  activeRefreshSet, filterUnknownCas,
 } from '@scanner/core';
 
-/** Process a set of candidate CAs through DEX Screener into tokens + snapshots. */
-export async function runDiscoveryOnce(
-  cas: string[],
-  adapter: DexScreenerAdapter,
-): Promise<{ processed: number; errors: number }> {
-  let processed = 0;
-  let errors = 0;
-  for (const ca of cas) {
-    const r = await adapter.fetch(ca);
+const FEED_INTAKE_CAP = 30;
+const PUMPFUN_INTAKE_CAP = 20;
+const BATCH_CHUNK = 30;
+const REFRESH_CAP = 150;
+
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+export async function runDiscoveryOnce(opts: {
+  seedCas: string[];
+  dex: DexScreenerAdapter;
+  helius: HeliusAdapter;
+}): Promise<{ intakeNew: number; refreshed: number; errors: number }> {
+  const { seedCas, dex, helius } = opts;
+  let intakeNew = 0, refreshed = 0, errors = 0;
+
+  // ---- intake: gather candidate CAs with per-source provenance ----
+  const candidates: { ca: string; source: string }[] = seedCas.map((ca) => ({ ca, source: 'seed' }));
+
+  const [profiles, boosts] = await Promise.all([dex.fetchFeed('profiles'), dex.fetchFeed('boosts')]);
+  const feedCas: { ca: string; source: string }[] = [];
+  if (profiles.status === 'ok') {
+    await storeRaw('dexscreener', 'token-profiles', null, profiles.data.raw);
+    feedCas.push(...profiles.data.cas.map((ca) => ({ ca, source: 'profile' })));
+  } else errors++;
+  if (boosts.status === 'ok') {
+    await storeRaw('dexscreener', 'token-boosts', null, boosts.data.raw);
+    feedCas.push(...boosts.data.cas.map((ca) => ({ ca, source: 'boost' })));
+  } else errors++;
+  candidates.push(...feedCas.slice(0, FEED_INTAKE_CAP));
+
+  if (helius.enabled) {
+    const pump = await helius.fetchPumpFunLaunches();
+    if (pump.status === 'ok') {
+      await storeRaw('helius', 'pumpfun-creates', null, pump.data.raw);
+      candidates.push(...pump.data.mints.slice(0, PUMPFUN_INTAKE_CAP).map((ca) => ({ ca, source: 'pumpfun' })));
+    } else errors++;
+  }
+
+  // dedupe (first source wins) and drop already-known tokens
+  const bySource = new Map<string, string>();
+  for (const c of candidates) if (!bySource.has(c.ca)) bySource.set(c.ca, c.source);
+  const unknown = await filterUnknownCas([...bySource.keys()]);
+
+  for (const ca of unknown) {
+    const r = await dex.fetch(ca);
     if (r.status !== 'ok') { errors++; continue; }
     try {
       await storeRaw('dexscreener', 'tokens', ca, r.data.raw);
-      await upsertToken(r.data.discovered);
+      await upsertToken(r.data.discovered, bySource.get(ca) ?? 'seed');
       await insertSnapshot(r.data.metrics, 'dexscreener');
-      processed++;
+      intakeNew++;
     } catch (e) {
-      // One bad write must not sink the whole batch — count and continue.
       errors++;
-      console.error(`discovery write failed for ${ca}:`, (e as Error).message);
+      console.error(`discovery intake failed for ${ca}:`, (e as Error).message);
     }
   }
-  return { processed, errors };
+
+  // ---- refresh: known active set, batched ----
+  const justTaken = new Set(unknown);
+  const active = (await activeRefreshSet(REFRESH_CAP)).filter((ca) => !justTaken.has(ca));
+  for (const group of chunk(active, BATCH_CHUNK)) {
+    const r = await dex.fetchBatch(group);
+    if (r.status !== 'ok') { errors++; continue; }
+    try {
+      await storeRaw('dexscreener', 'tokens-batch', null, r.data.raw);
+      for (const [, { discovered, metrics }] of r.data.map) {
+        await upsertToken(discovered); // source default irrelevant: row exists, conflict path never touches it
+        await insertSnapshot(metrics, 'dexscreener');
+        refreshed++;
+      }
+    } catch (e) {
+      errors++;
+      console.error('discovery refresh batch failed:', (e as Error).message);
+    }
+  }
+
+  return { intakeNew, refreshed, errors };
 }
 
 function seedCas(): string[] {
-  const raw = process.env.DISCOVERY_SEED_CAS ?? '';
-  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return (process.env.DISCOVERY_SEED_CAS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-// Entrypoint: `npm run discovery`
 if (import.meta.url === `file://${process.argv[1]}`) {
-  getEnv(); // validate DATABASE_URL early
-  const cas = seedCas();
-  if (cas.length === 0) {
-    console.error('Set DISCOVERY_SEED_CAS=comma,separated,mints for M0 discovery');
-    process.exit(1);
-  }
+  getEnv();
   const { closeDb } = await import('@scanner/core');
-  runDiscoveryOnce(cas, new DexScreenerAdapter())
+  runDiscoveryOnce({ seedCas: seedCas(), dex: new DexScreenerAdapter(), helius: new HeliusAdapter(getEnv().heliusApiKey) })
     .then(async (r) => { console.log('discovery', r); await closeDb(); process.exit(0); })
     .catch(async (e) => { console.error(e); await closeDb(); process.exit(1); });
 }
