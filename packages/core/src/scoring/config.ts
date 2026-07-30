@@ -1,3 +1,7 @@
+import { getDb } from '../db/client.js';
+import { configVersions } from '../db/schema.js';
+import { eq } from 'drizzle-orm';
+
 export type SubScoreKey = 'scan' | 'structure' | 'narrative' | 'onchain' | 'community';
 
 export interface Tier { min: number; score: number }
@@ -58,3 +62,16 @@ export function ageScore(ageHours: number, bands: AgeBand[]): number {
   for (const b of bands) if (b.maxHours === null || ageHours <= b.maxHours) return b.score;
   return 0;
 }
+
+let cached: ScoringConfig | null = null;
+
+/** Load the active config row; fall back to DEFAULT_V1_CONFIG. Cached per process. */
+export async function getActiveConfig(): Promise<ScoringConfig> {
+  if (cached) return cached;
+  const rows = await getDb().select().from(configVersions).where(eq(configVersions.active, true)).limit(1);
+  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V1_CONFIG;
+  return cached;
+}
+
+/** Test-only: reset the process cache. */
+export function __resetConfigCache(): void { cached = null; }

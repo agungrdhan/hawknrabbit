@@ -33,3 +33,5 @@ export {
   computeScore, scanScore, structureScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
 } from './scoring/score.js';
+export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
+export { seedConfig } from './db/seed.js';

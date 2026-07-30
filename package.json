@@ -13,6 +13,7 @@
     "db:down": "docker compose down",
     "db:generate": "npm -w @scanner/core run db:generate",
     "db:migrate": "npm -w @scanner/core run db:migrate",
+    "db:seed": "npm -w @scanner/core run db:seed",
     "discovery": "npm -w @scanner/workers run discovery",
     "enrichment": "npm -w @scanner/workers run enrichment",
     "orchestrator": "npm -w @scanner/workers run orchestrator",
