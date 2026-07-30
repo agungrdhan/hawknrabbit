@@ -39,3 +39,4 @@ export { insertScore } from './repo/scores.js';
 export {
   dashboardRows, tokenDetail, scoringInput, type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
+export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
