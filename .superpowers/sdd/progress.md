@@ -153,3 +153,8 @@ M1.5 Task 3: complete (commits ba88e41..ef9e5eb, review clean)
 M1.5 Task 4: complete (commits 7e46dc9..f3f0814, review clean after fixes)
   Fixed (Important): row object identity preserved in hook for content-unchanged rows -> memo actually skips re-renders at poll boundaries (design §5 promise now real). Fixed (Minor): empty state suppressed while error banner shows. Plan updated.
   Note: rank arrows only rank-coherent under default sort (documented plan tradeoff).
+
+M1.5 Task 5: complete (commits ad5e78c..b18ae97, review clean)
+  Minor (defer): Bubblemaps sandbox allow-scripts+allow-same-origin (trusted hardcoded src, plan-mandated); CopyCA compact prop unused (reserved for row usage).
+
+=== ALL 5 M1.5 TASKS COMPLETE — 88/88 unit tests, both typechecks clean, build green. Next: final whole-branch review. ===
