@@ -11,13 +11,14 @@ export async function runScoringOnce(cas: string[]): Promise<{ scored: number; g
     try {
       const input = await scoringInput(ca);
       if (!input) continue; // nothing to score yet
+      const gates = {
+        lp: input.lp as GateStatus, mint: input.mint as GateStatus, freeze: input.freeze as GateStatus,
+        honeypot: input.honeypot as GateStatus, supplyConcentration: input.supplyConcentration as GateStatus,
+      };
       const gate = {
-        gates: {
-          lp: input.lp as GateStatus, mint: input.mint as GateStatus, freeze: input.freeze as GateStatus,
-          honeypot: input.honeypot as GateStatus, supplyConcentration: input.supplyConcentration as GateStatus,
-        },
+        gates,
         passed: input.safetyPassed ?? false,
-        complete: false,
+        complete: Object.values(gates).every((g) => g !== 'unknown'),
         failReasons: input.failReasons,
         top10HolderPct: input.top10HolderPct,
       };
