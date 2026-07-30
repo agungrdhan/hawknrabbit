@@ -24,3 +24,6 @@ Task 3: complete (commits 6003d25..97110b4, review Needs-fixes -> fixed & verifi
   Fixed (Minor): removed unused uniqueIndex import.
   Minor (defer to final review): packages/core/tsconfig.json rootDir removed -> dist/ layout nests under dist/src (currently inert; exports point at source, dist gitignored). Revisit if apps/workers consumes core via dist.
   USER-RUN DEFERRED: Task 3 — `npm run db:migrate` (apply migration) + `npm run test:integration` for schema.integration.test.ts (needs Postgres up).
+
+Task 4: complete (commits 97110b4..2542668, review clean)
+  Note: implementer's `git add -A` swept controller's plan/ledger edits into the task commit (harmless). Going forward controller commits bookkeeping before dispatch.
