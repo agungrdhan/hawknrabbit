@@ -41,3 +41,7 @@ Task 7: complete (commits 937cefa..68ef18d, review clean)
 Task 8: complete (commits 3c56779..5e118f0, review clean after fix)
   Fixed (Important x2): extracted pure deriveUiSupply (exported) used by fetch(); cohered helius-asset fixture (supply 1e12 -> uiSupply 1,000,000) with largest fixture (20%); added deriveUiSupply tests + end-to-end coherence test + absent-authority-key->unknown test. 11 helius tests. Plan updated.
   Clarification: absent authority key -> 'unknown' (fail-safe) is intended; my constraint paraphrase to reviewer was imprecise. Code was already safe.
+
+Task 9: complete (commits 9c405a0..98c0df4, review clean)
+  Minor (defer to final review): `body as object` loose cast in storeRaw; pruneRawResponses not wired yet (Task 12 orchestrator wires it); integration test shares one ca sequentially.
+  USER-RUN DEFERRED: Task 9 — `npm run test:integration` for snapshots.integration.test.ts (needs Postgres up + migrations applied).
