@@ -8,3 +8,7 @@ export {
   evaluateGates, DEFAULT_GATE_CONFIG,
   type GateStatus, type GateConfig, type GateResult,
 } from './scoring/gates.js';
+export {
+  refill, tryConsume,
+  type BucketState, type BucketConfig,
+} from './ratelimit/bucket.js';
