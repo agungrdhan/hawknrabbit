@@ -1903,3 +1903,15 @@ git commit -m "feat(m1): add token detail page with checklist, breakdown, narrat
 - **The live web app + all integration tests are deferred to the user** (no Docker/Next-server/Helius in the build env). In-agent guards are: the pure-logic unit tests (config, scoring engine, session) + both typechecks + a best-effort `next build`. Each Part-B task report states this explicitly.
 - **Session uses Web Crypto (not `node:crypto`)** so the same `verifySession` works in Next's edge middleware and node route handlers — a deliberate choice to avoid the common "node:crypto in edge middleware" runtime failure.
 
+## Post-M1 whole-branch review fixes
+
+The final whole-branch review found one Critical seam bug and five Important deferred-run blockers. All fixed before merge:
+
+1. **(Critical) Default dashboard list was structurally empty.** `safety_checks.passed` can never be `true` in M0/M1 (lp/honeypot are always `unknown`), so the default `safetyPassed=true` filter matched nothing. Fix: `score_history` gains a persisted `hard_fail` column (migration 0002); the list API replaces `safetyPassed` with a `safety` tri-state param — default `notfailed` (excludes only genuinely hard-failed rows), plus `all` / `passed` / `failed`; the dashboard's dead `safetyOnly` state is removed in favor of a safety `<select>`.
+2. **(Important) Integration tests raced over the shared `v1` config row.** `vitest.integration.config.ts` sets `fileParallelism: false`; the config integration test deactivates rows instead of deleting `v1` (FK-safe against live data) and restores via `seedConfig()` in afterAll.
+3. **(Important) `apps/web` never saw the root `.env`.** `next.config.mjs` loads the repo-root env via `@next/env`'s `loadEnvConfig`; `.env.example` documents `APP_PASSWORD` + `SESSION_SECRET`.
+4. **(Important) Un-seeded config caused silent per-token FK failures.** The orchestrator calls the idempotent `seedConfig()` at startup; a root README documents the `db:up → db:migrate → db:seed → orchestrator → dev:web` sequence.
+5. **(Important) Logout dumped `{"ok":true}` JSON.** The logout route now 303-redirects to `/login`.
+6. **(Important) `secure: true` cookie broke Safari on http://localhost.** Now `secure: process.env.NODE_ENV === 'production'`.
+7. **(Minor, taken now while the table is empty)** `insertScore` persists `hardFail`; `safetyPassed === null` renders neutral gray ("unchecked") instead of emerald "partial"; the stale-threshold comment in `format.ts` corrected.
+
