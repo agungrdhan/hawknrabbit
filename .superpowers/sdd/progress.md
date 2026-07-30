@@ -100,3 +100,9 @@ M1 Task 6: complete (commits 866b049..562489c, review Needs-fixes -> fixed & ver
   Minor (defer to final review): scorer hand-builds GateResult shape (could share a normalization helper with gates.ts).
   USER-RUN DEFERRED: live orchestrator run now also writes score_history (after migrate+seed).
   === PART A (scoring backend) COMPLETE — 69/69 unit tests ===
+
+M1 Task 7: complete (commits e3c1e83..a4c317d, review clean after fixes)
+  Fixed (security): next 15.1.0 -> 15.5.22 (GHSA-f82v-jwr5-mffw middleware auth bypass + advisories cleared).
+  Fixed (Important): middleware fails CLOSED on missing SESSION_SECRET (empty-key HMAC cookie was forgeable — reviewer precomputed it); timing-safe password compare via safeEqual; +2 session tests (6 total). Plan updated.
+  Note: next build fully succeeds in-agent (no DB needed at build time).
+  USER-RUN DEFERRED: set APP_PASSWORD/SESSION_SECRET in .env; live login via npm run dev:web.
