@@ -38,7 +38,12 @@ export function evaluateGates(sec: TokenSecurity, cfg: GateConfig): GateResult {
     freeze: boolGate(sec.freezeAuthorityRevoked, true),
     honeypot: boolGate(sec.honeypot, false), // favorable when honeypot === false
     supplyConcentration:
-      sec.top10HolderPct === null
+      // Treat null OR malformed input (non-finite, <0, >100) as 'unknown' —
+      // a hard gate must never read a corrupt value as favorable.
+      sec.top10HolderPct === null ||
+      !Number.isFinite(sec.top10HolderPct) ||
+      sec.top10HolderPct < 0 ||
+      sec.top10HolderPct > 100
         ? ('unknown' as GateStatus)
         : sec.top10HolderPct <= cfg.maxTop10HolderPct
           ? ('pass' as GateStatus)

@@ -62,4 +62,21 @@ describe('evaluateGates', () => {
     const r = evaluateGates({ ...base, top10HolderPct: 18 }, { maxTop10HolderPct: 15 });
     expect(r.gates.supplyConcentration).toBe('fail');
   });
+
+  it('marks concentration unknown (not pass) for a negative pct', () => {
+    const r = evaluateGates({ ...base, top10HolderPct: -5 }, DEFAULT_GATE_CONFIG);
+    expect(r.gates.supplyConcentration).toBe('unknown');
+    expect(r.complete).toBe(false);
+    expect(r.passed).toBe(false);
+  });
+
+  it('marks concentration unknown for NaN pct', () => {
+    const r = evaluateGates({ ...base, top10HolderPct: NaN }, DEFAULT_GATE_CONFIG);
+    expect(r.gates.supplyConcentration).toBe('unknown');
+  });
+
+  it('marks concentration unknown for a pct above 100', () => {
+    const r = evaluateGates({ ...base, top10HolderPct: 150 }, DEFAULT_GATE_CONFIG);
+    expect(r.gates.supplyConcentration).toBe('unknown');
+  });
 });
