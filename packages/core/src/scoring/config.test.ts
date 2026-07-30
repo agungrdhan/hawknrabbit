@@ -33,3 +33,35 @@ describe('ageScore', () => {
     expect(ageScore(1000, bands)).toBe(40);
   });
 });
+
+describe('DEFAULT_V1_CONFIG shipped tier/age data', () => {
+  const c = DEFAULT_V1_CONFIG;
+  it('scores every volMcap tier boundary', () => {
+    expect(tierScore(1.0, c.scan.volMcapTiers)).toBe(100);
+    expect(tierScore(0.5, c.scan.volMcapTiers)).toBe(80);
+    expect(tierScore(0.2, c.scan.volMcapTiers)).toBe(60);
+    expect(tierScore(0.05, c.scan.volMcapTiers)).toBe(40);
+    expect(tierScore(0, c.scan.volMcapTiers)).toBe(20);
+  });
+  it('scores liquidity + structure tier boundaries', () => {
+    expect(tierScore(100_000, c.scan.liquidityTiers)).toBe(100);
+    expect(tierScore(10_000, c.scan.liquidityTiers)).toBe(40);
+    expect(tierScore(0.2, c.structure.liqMcapTiers)).toBe(100);
+    expect(tierScore(0.02, c.structure.liqMcapTiers)).toBe(40);
+  });
+  it('scores shipped age bands', () => {
+    expect(ageScore(0.5, c.scan.ageBands)).toBe(30);
+    expect(ageScore(72, c.scan.ageBands)).toBe(100);
+    expect(ageScore(720, c.scan.ageBands)).toBe(70);
+    expect(ageScore(1000, c.scan.ageBands)).toBe(40);
+  });
+  it('tier arrays are strictly descending by min; ageBands end in a null catch-all', () => {
+    const desc = (t: { min: number }[]) => t.every((x, i) => i === 0 || t[i - 1]!.min > x.min);
+    expect(desc(c.scan.volMcapTiers)).toBe(true);
+    expect(desc(c.scan.liquidityTiers)).toBe(true);
+    expect(desc(c.structure.liqMcapTiers)).toBe(true);
+    const b = c.scan.ageBands;
+    for (let i = 0; i < b.length - 1; i++) expect(b[i]!.maxHours).not.toBeNull();
+    expect(b[b.length - 1]!.maxHours).toBeNull();
+  });
+});
