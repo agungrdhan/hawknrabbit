@@ -66,3 +66,13 @@ Fixed 3 Important cross-cutting findings (commit dbb1fc6):
   3. ensureTokenExists() (insert onConflictDoNothing) before insertSafety -> enrichment FK-safe standalone.
 6 known Minors all triaged DEFER-TO-M1 (tsconfig dist nesting; raw-SQL any-cast/double-query/passedSafetyList test; rate limiter unwired + clamp test; parseTokenPairs array guard + num() leniency; orchestrator shared try/catch + lastRun drift + tick untested; storeRaw body cast now moot).
 Final state: 12/12 tasks complete, 43/43 unit tests green, tsc -b clean. Ready to merge pending user's DB/Helius integration+live runs.
+
+========================================
+# M1 — Score + Dashboard — Progress Ledger
+Branch: m1-score-dashboard (stacked on m0-pipeline-spike)
+M1 base commit: fe1982e3f18d92443d38eaeb78bce9758d13cb3d
+Plan: docs/superpowers/plans/2026-07-30-m1-score-dashboard.md
+Env: no Docker / no Next-server / no Helius -> integration tests, live app, db:migrate/seed deferred to user.
+Pre-flight scan: clean. Known plan-mandated items to watch (adjudicate, not block): raw-SQL any[] casts in dashboard queries (M0 precedent); config.ts gains DB import in Task 4 (couples pure config to db/client, import-only, acceptable).
+## M1 Tasks
+(not started)
