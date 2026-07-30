@@ -53,3 +53,8 @@ Task 10: complete (commits fae7cea..ab56bc1, review clean)
 Task 11: complete (commits c1db924..0d9b68c, review clean after fix)
   Fixed (Important): per-CA try/catch in runDiscoveryOnce/runEnrichmentOnce so one bad write doesn't abort the batch; enrichment now returns {processed,gatedFail,errors}; added enrichment.test.ts exercising the real gate engine. Plan updated.
   USER-RUN DEFERRED: Task 11 Step 6 live smoke — `DISCOVERY_SEED_CAS=... npm run discovery` / `npm run enrichment` (needs Postgres + HELIUS_API_KEY).
+
+Task 12: complete (commits 644f09d..0bac8b4, review clean)
+  Minor (defer to final review): tick() uses one shared try/catch for all 3 tiers (a throw in one delays others by one 5s tick); computeNextRun ignores lastRun (now+interval -> schedule drift on delayed ticks, plan-mandated); tick() runtime wiring untested (helpers tested; e2e deferred).
+
+=== ALL 12 M0 TASKS COMPLETE. Next: final whole-branch review, then finishing-a-development-branch. ===
