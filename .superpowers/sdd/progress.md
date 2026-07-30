@@ -86,3 +86,7 @@ M1 Task 2: complete (commits a9b5680..edb1997, review clean after fix)
 
 M1 Task 3: complete (commits 5a699f3..1f7a5a0, review clean after fix)
   Fixed (Important x2): added marketMultiplier>1 (clamp) + <1 tests, partial scanScore (1-2 of 3 components), and zero-value-available-subscore test. 15 score tests. Plan updated. Multiplier math confirmed correct (no engine bug).
+
+M1 Task 4: complete (commits b3e321f..b1d9d91, review clean)
+  Minor (defer to final review): getActiveConfig caches fallback (pins to default if called before seed — matches seed-then-start design); weightsThresholds jsonb untyped (could .$type<ScoringConfig>()); version duplicated in blob.
+  USER-RUN DEFERRED: Task 4 — npm run db:seed (after migrate) + npm run test:integration for config.integration.test.ts.
