@@ -1260,9 +1260,11 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { verifySession, SESSION_COOKIE } from './src/lib/session';
 
 export async function middleware(req: NextRequest) {
-  const secret = process.env.SESSION_SECRET ?? '';
+  // Fail CLOSED when the secret is missing: never HMAC with '' — the payload
+  // is a public constant, so an empty-key signature is precomputable.
+  const secret = process.env.SESSION_SECRET;
   const token = req.cookies.get(SESSION_COOKIE)?.value;
-  const ok = await verifySession(token, secret);
+  const ok = secret ? await verifySession(token, secret) : false;
   const { pathname } = req.nextUrl;
   const isPublic = pathname === '/login' || pathname === '/api/auth/login';
   if (ok || isPublic) return NextResponse.next();
