@@ -180,3 +180,7 @@ M1.6 Task 1: complete (commits c458491..b40b4c6, review clean)
   Minor (defer): parseTokenPairs/Multi share ~14 duplicated normalization lines (extract helper later); fetchBatch([]) produces trailing-slash URL (degrades safely to err/empty).
   Note: implementer claimed files "pre-existed" (confusion); controller verified commit contents independently — correct.
   Milestone context: HELIUS_API_KEY now live — enrichment producing real gates (4/5 seed majors hard-fail on concentration, correctly).
+
+M1.6 Task 2: complete (commits 392597b..c07e183, review clean — zero issues)
+  Migration 0003 APPLIED to live DB by controller (discovery_source column live).
+  USER/CONTROLLER-RUN: provenance integration test runnable now (npm run test:integration).
