@@ -57,4 +57,17 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.conviction).toBe(90);
   });
+
+  it('computes momentum6h from oldest-vs-latest score within 6h', async () => {
+    const earlier = new Date(ts.getTime() - 3 * 3600_000);
+    const r0 = computeScore(
+      { snapshot: { mcap: 1_000_000, liquidityUsd: 20_000, volume24h: 100_000 }, ageHours: 20,
+        gate: { passed: false, complete: false, gates: { lp: 'unknown', mint: 'pass', freeze: 'pass', honeypot: 'unknown', supplyConcentration: 'pass' }, failReasons: [], top10HolderPct: 10 },
+        narrativeScore: null },
+      DEFAULT_V1_CONFIG,
+    );
+    await insertScore(ca, earlier, r0); // older, lower-liquidity score
+    const row = await tokenDetail(ca);
+    expect(row!.momentum6h).not.toBeNull();
+  });
 });
