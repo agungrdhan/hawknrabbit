@@ -20,8 +20,10 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastGoodAt, setLastGoodAt] = useState<number | null>(null);
+  const [fetching, setFetching] = useState(false);
   const prevRef = useRef<ApiRow[] | null>(null);
   const inFlight = useRef<AbortController | null>(null);
+  const loadRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let alive = true;
@@ -32,6 +34,7 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
       if (inFlight.current) return; // never overlap
       const ctl = new AbortController();
       inFlight.current = ctl;
+      setFetching(true);
       try {
         const res = await fetch(`/api/tokens?${buildQuery(filters)}`, {
           cache: 'no-store', signal: ctl.signal,
@@ -59,9 +62,11 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
       } finally {
         if (inFlight.current === ctl) inFlight.current = null;
         if (alive) setLoading(false);
+        setFetching(false);
       }
     }
 
+    loadRef.current = () => void load();
     void load();
     const id = setInterval(() => void load(), intervalMs);
     const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
@@ -75,5 +80,5 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
     };
   }, [filters, intervalMs]);
 
-  return { rows, deltas, total, loading, error, lastGoodAt };
+  return { rows, deltas, total, loading, error, lastGoodAt, fetching, refresh: () => loadRef.current() };
 }

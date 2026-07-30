@@ -76,7 +76,7 @@ const TableRow = memo(function TableRow(props: {
 
 export default function DashboardTable() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const { rows, deltas, total, loading, error, lastGoodAt } = useTokenPolling(filters);
+  const { rows, deltas, total, loading, error, lastGoodAt, fetching, refresh } = useTokenPolling(filters);
   const [sorting, setSorting] = useState<SortingState>([{ id: 'conviction', desc: true }]);
   const parentRef = useRef<HTMLDivElement>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -135,7 +135,13 @@ export default function DashboardTable() {
 
   return (
     <div className="space-y-2">
-      <FilterBar filters={filters} onChange={setFilters} total={total} shown={rows.length} />
+      <div className="flex items-center justify-between gap-3">
+        <FilterBar filters={filters} onChange={setFilters} total={total} shown={rows.length} />
+        <button onClick={refresh} disabled={fetching} title="Refresh now"
+          className="rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400 hover:text-neutral-200 disabled:opacity-50">
+          <span className={fetching ? 'inline-block animate-spin' : ''}>⟳</span> refresh
+        </button>
+      </div>
 
       {error && (
         <div className="rounded border border-red-900 bg-red-950/60 px-3 py-1.5 text-xs text-red-300">
