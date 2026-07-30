@@ -83,3 +83,6 @@ M1 Task 1: complete (commits 38f853f..d8b48a8, review clean)
 M1 Task 2: complete (commits a9b5680..edb1997, review clean after fix)
   Fixed (Important): added boundary + invariant coverage over shipped DEFAULT_V1_CONFIG tier/age data (9 config tests). Plan updated.
   Minor (defer): config version:string not literal-typed; tierScore/ageScore 0-fallthrough unreached by shipped config.
+
+M1 Task 3: complete (commits 5a699f3..1f7a5a0, review clean after fix)
+  Fixed (Important x2): added marketMultiplier>1 (clamp) + <1 tests, partial scanScore (1-2 of 3 components), and zero-value-available-subscore test. 15 score tests. Plan updated. Multiplier math confirmed correct (no engine bug).
