@@ -1,0 +1,26 @@
+{
+  "name": "hawknrabbit",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "npm -w @scanner/core run db:generate",
+    "db:migrate": "npm -w @scanner/core run db:migrate",
+    "discovery": "npm -w @scanner/workers run discovery",
+    "enrichment": "npm -w @scanner/workers run enrichment",
+    "orchestrator": "npm -w @scanner/workers run orchestrator",
+    "list": "npm -w @scanner/workers run list"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
+    "tsx": "^4.19.0",
+    "@types/node": "^22.7.0"
+  }
+}

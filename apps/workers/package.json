@@ -1,0 +1,14 @@
+{
+  "name": "@scanner/workers",
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "discovery": "tsx src/jobs/discovery.ts",
+    "enrichment": "tsx src/jobs/enrichment.ts",
+    "orchestrator": "tsx src/orchestrator.ts",
+    "list": "tsx src/cli/list.ts"
+  },
+  "dependencies": {
+    "@scanner/core": "*"
+  }
+}
