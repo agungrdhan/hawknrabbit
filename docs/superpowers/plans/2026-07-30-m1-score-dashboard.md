@@ -899,6 +899,13 @@ export async function scoringInput(ca: string): Promise<ScoringInputRow | null> 
   return {
     ...r,
     ageHours: r.ageHours != null ? Number(r.ageHours) : null,
+    // No safety row yet (scorer runs more often than enrichment): every gate
+    // is 'unknown', never null — score_history.gates must stay a valid GateStatus.
+    lp: r.lp ?? 'unknown',
+    mint: r.mint ?? 'unknown',
+    freeze: r.freeze ?? 'unknown',
+    honeypot: r.honeypot ?? 'unknown',
+    supplyConcentration: r.supplyConcentration ?? 'unknown',
     failReasons: r.failReasons ?? [],
   };
 }
