@@ -37,3 +37,7 @@ Task 6: complete (commits ac6acc6..b9982e9, review clean)
 
 Task 7: complete (commits 937cefa..68ef18d, review clean)
   Minor (defer to final review): parseTokenPairs should Array.isArray-guard body.pairs (public export; caller's try/catch covers it today); num() uses lenient parseFloat; deepest-liquidity reduce untested with 2+ solana pairs. Consider hardening at final review.
+
+Task 8: complete (commits 3c56779..5e118f0, review clean after fix)
+  Fixed (Important x2): extracted pure deriveUiSupply (exported) used by fetch(); cohered helius-asset fixture (supply 1e12 -> uiSupply 1,000,000) with largest fixture (20%); added deriveUiSupply tests + end-to-end coherence test + absent-authority-key->unknown test. 11 helius tests. Plan updated.
+  Clarification: absent authority key -> 'unknown' (fail-safe) is intended; my constraint paraphrase to reviewer was imprecise. Code was already safe.
