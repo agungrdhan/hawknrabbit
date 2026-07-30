@@ -1,6 +1,6 @@
 import {
   pgTable, text, timestamp, doublePrecision, integer, boolean,
-  jsonb, serial, index, uniqueIndex,
+  jsonb, serial, index,
 } from 'drizzle-orm/pg-core';
 
 export const tokens = pgTable('tokens', {
