@@ -11,3 +11,6 @@ Plan: docs/superpowers/plans/2026-07-30-m0-pipeline-spike.md
 
 ## Tasks
 (not started)
+
+Task 1: complete (commits c7446f9..8a10323, review clean)
+  Minor (defer to final review): report-1 explanation misattributes why tsc -b passes (harmless); root scripts forward-declare files created in later tasks (expected).
