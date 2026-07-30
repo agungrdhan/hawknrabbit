@@ -58,3 +58,11 @@ Task 12: complete (commits 644f09d..0bac8b4, review clean)
   Minor (defer to final review): tick() uses one shared try/catch for all 3 tiers (a throw in one delays others by one 5s tick); computeNextRun ignores lastRun (now+interval -> schedule drift on delayed ticks, plan-mandated); tick() runtime wiring untested (helpers tested; e2e deferred).
 
 === ALL 12 M0 TASKS COMPLETE. Next: final whole-branch review, then finishing-a-development-branch. ===
+
+=== FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" ===
+Fixed 3 Important cross-cutting findings (commit dbb1fc6):
+  1. raw_responses now stores real API bodies (adapters return {..,raw}; jobs persist r.data.raw).
+  2. enrichment counts adapter 'error' results (was silent continue).
+  3. ensureTokenExists() (insert onConflictDoNothing) before insertSafety -> enrichment FK-safe standalone.
+6 known Minors all triaged DEFER-TO-M1 (tsconfig dist nesting; raw-SQL any-cast/double-query/passedSafetyList test; rate limiter unwired + clamp test; parseTokenPairs array guard + num() leniency; orchestrator shared try/catch + lastRun drift + tick untested; storeRaw body cast now moot).
+Final state: 12/12 tasks complete, 43/43 unit tests green, tsc -b clean. Ready to merge pending user's DB/Helius integration+live runs.
