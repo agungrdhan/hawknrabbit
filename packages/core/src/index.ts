@@ -4,3 +4,7 @@ export { getDb, closeDb } from './db/client.js';
 export { readEnv, getEnv, type Env } from './env.js';
 export * from './types/domain.js';
 export type { Source } from './adapters/source.js';
+export {
+  evaluateGates, DEFAULT_GATE_CONFIG,
+  type GateStatus, type GateConfig, type GateResult,
+} from './scoring/gates.js';
