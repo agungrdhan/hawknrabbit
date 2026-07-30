@@ -9,6 +9,8 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "typecheck": "tsc -b",
+    "dev:web": "npm -w @scanner/web run dev",
+    "typecheck:web": "npm -w @scanner/web run typecheck",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:generate": "npm -w @scanner/core run db:generate",
