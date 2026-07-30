@@ -31,3 +31,6 @@ Task 4: complete (commits 97110b4..2542668, review clean)
 Task 5: complete (commits 639a0f6..75e1e90, review clean after fix)
   Fixed (Important): supplyConcentration gate now guards null/NaN/<0/>100 -> 'unknown' (fail-safe). +3 tests (11 gate tests total). Plan updated to match.
   Minor (defer to final review): failReason casing 'LP...' vs lowercase others; failReasons not emitted for 'unknown' gates (by design, consumers check `complete`/gates.*).
+
+Task 6: complete (commits ac6acc6..b9982e9, review clean)
+  Minor (defer to final review): bucket tests don't cover negative-elapsed clamp (Math.max(0,...)) nor default cost=1 nor cost>capacity/fractional refill. Code correct by inspection; consider adding a regression test for the clock-rollback clamp at final review.
