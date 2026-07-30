@@ -5,5 +5,7 @@
     "tokenTransfers": [ { "mint": "IGNORED_MINT", "tokenAmount": 5 } ] },
   { "type": "CREATE", "source": "PUMP_FUN", "signature": "sig3",
     "tokenTransfers": [ { "mint": "PUMP_MINT_2", "tokenAmount": 1000000 }, { "mint": "PUMP_MINT_2", "tokenAmount": 1 } ] },
-  { "type": "CREATE", "source": "PUMP_FUN", "signature": "sig4", "tokenTransfers": [] }
+  { "type": "CREATE", "source": "PUMP_FUN", "signature": "sig4", "tokenTransfers": [] },
+  { "type": "CREATE", "source": "PUMP_FUN", "signature": "sig5",
+    "tokenTransfers": [ { "mint": "So11111111111111111111111111111111111111112", "tokenAmount": 1 } ] }
 ]

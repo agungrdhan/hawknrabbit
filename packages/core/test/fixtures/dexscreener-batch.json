@@ -8,6 +8,8 @@
     { "chainId": "solana", "pairAddress": "P3", "baseToken": { "address": "BATCH_CA_2", "name": "Two", "symbol": "TWO" },
       "priceUsd": "0.02", "liquidity": { "usd": 30000 }, "volume": { "h24": 4000 }, "fdv": 120000, "pairCreatedAt": 1752000000000 },
     { "chainId": "ethereum", "pairAddress": "P4", "baseToken": { "address": "BATCH_CA_3", "name": "Eth", "symbol": "E" },
-      "priceUsd": "9", "liquidity": { "usd": 999999 }, "volume": { "h24": 1 }, "marketCap": 1 }
+      "priceUsd": "9", "liquidity": { "usd": 999999 }, "volume": { "h24": 1 }, "marketCap": 1 },
+    { "chainId": "solana", "pairAddress": "P5", "baseToken": { "address": "UNREQUESTED_CA", "name": "Sneak", "symbol": "SNK" },
+      "priceUsd": "3", "liquidity": { "usd": 70000 }, "volume": { "h24": 100 }, "marketCap": 9, "pairCreatedAt": 1753000000000 }
   ]
 }

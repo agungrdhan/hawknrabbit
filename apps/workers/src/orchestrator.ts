@@ -1,5 +1,6 @@
 import {
   DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses, activeRefreshSet,
+  enrichmentTargets,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
@@ -42,7 +43,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
   console.log(`orchestrator started; ${cas.length} seed CAs`);
   // Simple interval loop. Under PM2 in prod this becomes the single long-lived process.
-  setInterval(() => { void tick(); }, 5_000);
+  let running = false;
+  setInterval(() => {
+    if (running) return; // jobs can outlast a 5s tick — never overlap runs
+    running = true;
+    void tick().finally(() => { running = false; });
+  }, 5_000);
 
   async function tick(): Promise<void> {
     const now = new Date();
@@ -53,8 +59,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         nextDiscovery = computeNextRun(now, DISCOVERY_INTERVAL_MS, now);
       }
       if (helius.enabled && dueNow(nextEnrichment, now)) {
-        const activeCas = await activeRefreshSet(150);
-        const r = await runEnrichmentOnce(activeCas, helius);
+        const targets = await enrichmentTargets(40);
+        const r = await runEnrichmentOnce(targets, helius);
         console.log(new Date().toISOString(), 'enrichment', r);
         nextEnrichment = computeNextRun(now, ENRICHMENT_INTERVAL_MS, now);
       }

@@ -128,6 +128,11 @@ export const PUMPFUN_PROGRAM = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P';
 
 interface EnhancedTx { type?: string; tokenTransfers?: { mint?: string }[] }
 
+const PUMPFUN_MINT_DENYLIST = new Set([
+  'So11111111111111111111111111111111111111112', // wSOL
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+]);
+
 /** Pure: mint addresses from Helius enhanced CREATE transactions. Deduped. */
 export function parsePumpFunCreates(txs: unknown): string[] {
   if (!Array.isArray(txs)) return [];
@@ -135,7 +140,7 @@ export function parsePumpFunCreates(txs: unknown): string[] {
   for (const tx of txs as EnhancedTx[]) {
     if (tx?.type !== 'CREATE') continue;
     const mint = tx.tokenTransfers?.[0]?.mint;
-    if (mint && !out.includes(mint)) out.push(mint);
+    if (mint && !PUMPFUN_MINT_DENYLIST.has(mint) && !out.includes(mint)) out.push(mint);
   }
   return out;
 }

@@ -80,6 +80,7 @@ export function parseTokenFeed(body: unknown): string[] {
 export function parseTokenPairsMulti(
   body: unknown,
   now: Date,
+  requested?: ReadonlySet<string>,
 ): Map<string, { discovered: DiscoveredToken; metrics: TokenMetrics }> {
   const out = new Map<string, { discovered: DiscoveredToken; metrics: TokenMetrics }>();
   const rawPairs = (body as { pairs?: DsPair[] } | null)?.pairs;
@@ -88,6 +89,7 @@ export function parseTokenPairsMulti(
   for (const p of rawPairs) {
     const ca = p.chainId === 'solana' ? p.baseToken?.address : undefined;
     if (!ca) continue;
+    if (requested && !requested.has(ca)) continue;
     const arr = byCa.get(ca) ?? [];
     arr.push(p);
     byCa.set(ca, arr);
@@ -151,7 +153,7 @@ export class DexScreenerAdapter
       const res = await globalThis.fetch(`${DEXSCREENER_TOKENS_URL}/${cas.join(',')}`);
       if (!res.ok) return err(`dexscreener batch HTTP ${res.status}`);
       const body = await res.json();
-      return ok({ map: parseTokenPairsMulti(body, new Date()), raw: body }, new Date());
+      return ok({ map: parseTokenPairsMulti(body, new Date(), new Set(cas)), raw: body }, new Date());
     } catch (e) {
       return err(`dexscreener batch fetch failed: ${(e as Error).message}`);
     }

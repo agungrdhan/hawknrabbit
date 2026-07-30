@@ -40,6 +40,7 @@ export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
 export {
   dashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
+  enrichmentTargets,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';

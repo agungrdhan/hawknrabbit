@@ -67,10 +67,10 @@ export async function storeRaw(
 
 /** Ensure a bare token identity row exists (FK target) without overwriting existing data. */
 export async function ensureTokenExists(ca: string): Promise<void> {
-  await getDb().insert(tokens).values({ ca }).onConflictDoNothing();
+  await getDb().insert(tokens).values({ ca, discoverySource: 'unknown' }).onConflictDoNothing();
 }
 
-/** Delete raw_responses older than 7 days (TTL enforcement). */
+/** Delete raw_responses older than 48 hours (TTL enforcement). */
 export async function pruneRawResponses(): Promise<void> {
-  await getDb().execute(sql`DELETE FROM raw_responses WHERE ts < now() - interval '7 days'`);
+  await getDb().execute(sql`DELETE FROM raw_responses WHERE ts < now() - interval '48 hours'`);
 }

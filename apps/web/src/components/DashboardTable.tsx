@@ -169,7 +169,7 @@ export default function DashboardTable() {
         <div className="py-16 text-center text-sm text-neutral-500">
           No tokens yet.
           <p className="mt-1 text-xs text-neutral-600">
-            Is the orchestrator running? <code className="text-neutral-500">DISCOVERY_SEED_CAS=… npm run orchestrator</code>
+            Is the orchestrator running? <code className="text-neutral-500">npm run orchestrator</code> (seeds optional — the feed firehose discovers tokens automatically)
           </p>
         </div>
       ) : (

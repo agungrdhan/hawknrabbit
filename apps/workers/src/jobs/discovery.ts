@@ -3,8 +3,8 @@ import {
   activeRefreshSet, filterUnknownCas,
 } from '@scanner/core';
 
-const FEED_INTAKE_CAP = 30;
-const PUMPFUN_INTAKE_CAP = 20;
+const FEED_INTAKE_CAP_PER_SOURCE = 15;
+const PUMPFUN_INTAKE_CAP = 5;
 const BATCH_CHUNK = 30;
 const REFRESH_CAP = 150;
 
@@ -29,13 +29,13 @@ export async function runDiscoveryOnce(opts: {
   const feedCas: { ca: string; source: string }[] = [];
   if (profiles.status === 'ok') {
     await storeRaw('dexscreener', 'token-profiles', null, profiles.data.raw);
-    feedCas.push(...profiles.data.cas.map((ca) => ({ ca, source: 'profile' })));
+    feedCas.push(...profiles.data.cas.slice(0, FEED_INTAKE_CAP_PER_SOURCE).map((ca) => ({ ca, source: 'profile' })));
   } else errors++;
   if (boosts.status === 'ok') {
     await storeRaw('dexscreener', 'token-boosts', null, boosts.data.raw);
-    feedCas.push(...boosts.data.cas.map((ca) => ({ ca, source: 'boost' })));
+    feedCas.push(...boosts.data.cas.slice(0, FEED_INTAKE_CAP_PER_SOURCE).map((ca) => ({ ca, source: 'boost' })));
   } else errors++;
-  candidates.push(...feedCas.slice(0, FEED_INTAKE_CAP));
+  candidates.push(...feedCas);
 
   if (helius.enabled) {
     const pump = await helius.fetchPumpFunLaunches();
@@ -71,7 +71,7 @@ export async function runDiscoveryOnce(opts: {
     const r = await dex.fetchBatch(group);
     if (r.status !== 'ok') { errors++; continue; }
     try {
-      await storeRaw('dexscreener', 'tokens-batch', null, r.data.raw);
+      // batch bodies are fat and re-fetchable; not stored to raw_responses (feed + single-CA raws still are)
       for (const [, { discovered, metrics }] of r.data.map) {
         await upsertToken(discovered); // source default irrelevant: row exists, conflict path never touches it
         await insertSnapshot(metrics, 'dexscreener');

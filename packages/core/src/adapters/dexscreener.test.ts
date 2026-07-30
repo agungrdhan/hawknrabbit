@@ -60,12 +60,20 @@ describe('parseTokenFeed', () => {
 
 describe('parseTokenPairsMulti', () => {
   it('groups by solana base token, deepest-liquidity pair wins', () => {
-    const m = parseTokenPairsMulti(batch, now);
+    const m = parseTokenPairsMulti(batch, now, new Set(['BATCH_CA_1', 'BATCH_CA_2']));
     expect([...m.keys()].sort()).toEqual(['BATCH_CA_1', 'BATCH_CA_2']);
     expect(m.get('BATCH_CA_1')!.metrics.liquidityUsd).toBe(90000); // P2 beats P1
     expect(m.get('BATCH_CA_2')!.metrics.mcap).toBe(120000);        // fdv fallback
   });
   it('returns an empty map for malformed bodies', () => {
     expect(parseTokenPairsMulti(null, now).size).toBe(0);
+  });
+  it('drops base tokens that were not requested', () => {
+    const m = parseTokenPairsMulti(batch, now, new Set(['BATCH_CA_1']));
+    expect([...m.keys()]).toEqual(['BATCH_CA_1']);
+  });
+  it('without a requested set, ingests all solana base tokens (back-compat)', () => {
+    const m = parseTokenPairsMulti(batch, now);
+    expect(m.has('UNREQUESTED_CA')).toBe(true);
   });
 });

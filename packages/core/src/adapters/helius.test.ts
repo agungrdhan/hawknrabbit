@@ -101,4 +101,7 @@ describe('parsePumpFunCreates', () => {
   it('returns [] for malformed bodies', () => {
     expect(parsePumpFunCreates(null)).toEqual([]);
   });
+  it('denylists quote/stable mints (e.g. wSOL) so they are never mistaken for launches', () => {
+    expect(parsePumpFunCreates(pump)).toEqual(['PUMP_MINT_1', 'PUMP_MINT_2']);
+  });
 });
