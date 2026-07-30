@@ -1757,12 +1757,18 @@ export default function NarrativeForm(props: {
   const [score, setScore] = useState<string>(props.initialScore != null ? String(props.initialScore) : '');
   const [watchlist, setWatchlist] = useState(props.initialWatchlist);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
 
   async function save() {
-    await fetch(`/api/tokens/${props.ca}/narrative`, {
+    setError('');
+    const res = await fetch(`/api/tokens/${props.ca}/narrative`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ note: note || null, score: score === '' ? null : Number(score), watchlist }),
     });
+    if (!res.ok) {
+      setError(await res.text());
+      return; // never claim "saved" on a rejected write
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
   }
@@ -1781,6 +1787,7 @@ export default function NarrativeForm(props: {
         </label>
         <button onClick={save} className="rounded bg-neutral-200 text-neutral-900 px-2 py-0.5">Save</button>
         {saved && <span className="text-emerald-400">saved</span>}
+        {error && <span className="text-red-400">{error}</span>}
       </div>
     </div>
   );
