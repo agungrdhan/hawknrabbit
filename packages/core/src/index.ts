@@ -2,3 +2,5 @@ export const CORE_VERSION = '0.0.0';
 export * as schema from './db/schema.js';
 export { getDb, closeDb } from './db/client.js';
 export { readEnv, getEnv, type Env } from './env.js';
+export * from './types/domain.js';
+export type { Source } from './adapters/source.js';

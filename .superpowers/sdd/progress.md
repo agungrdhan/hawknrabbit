@@ -14,3 +14,13 @@ Plan: docs/superpowers/plans/2026-07-30-m0-pipeline-spike.md
 
 Task 1: complete (commits c7446f9..8a10323, review clean)
   Minor (defer to final review): report-1 explanation misattributes why tsc -b passes (harmless); root scripts forward-declare files created in later tasks (expected).
+
+Task 2: complete (commits 8a10323..6003d25, review clean)
+  Minor (defer to final review): unused `beforeEach` import in env.test.ts (from plan sample).
+  USER-RUN DEFERRED: Task 2 Step 7 — `docker compose up -d` + confirm scanner-pg healthy (needs Docker).
+
+Task 3: complete (commits 6003d25..97110b4, review Needs-fixes -> fixed & verified)
+  Fixed (Important): default `npm test` split from integration tests (vitest.config exclude + vitest.integration.config.ts + test:integration script). Verified green in-agent.
+  Fixed (Minor): removed unused uniqueIndex import.
+  Minor (defer to final review): packages/core/tsconfig.json rootDir removed -> dist/ layout nests under dist/src (currently inert; exports point at source, dist gitignored). Revisit if apps/workers consumes core via dist.
+  USER-RUN DEFERRED: Task 3 — `npm run db:migrate` (apply migration) + `npm run test:integration` for schema.integration.test.ts (needs Postgres up).

@@ -93,6 +93,7 @@ describe('toolchain smoke', () => {
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "typecheck": "tsc -b",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
@@ -150,9 +151,28 @@ describe('toolchain smoke', () => {
 ```ts
 import { defineConfig } from 'vitest/config';
 
+// Default run = UNIT tests only. Integration tests (*.integration.test.ts)
+// require a live Postgres and are excluded here; run them via
+// `npm run test:integration` (see vitest.integration.config.ts).
 export default defineConfig({
   test: {
     include: ['packages/**/*.test.ts', 'apps/**/*.test.ts'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/*.integration.test.ts'],
+    environment: 'node',
+  },
+});
+```
+
+Also create `vitest.integration.config.ts`:
+
+```ts
+import { defineConfig } from 'vitest/config';
+
+// Integration tests only — require a live Postgres (docker compose up) and
+// DATABASE_URL. Run with `npm run test:integration`.
+export default defineConfig({
+  test: {
+    include: ['packages/**/*.integration.test.ts', 'apps/**/*.integration.test.ts'],
     environment: 'node',
   },
 });
