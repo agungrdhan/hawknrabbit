@@ -86,3 +86,37 @@ describe('computeScore', () => {
     expect(r.marketMultiplier).toBe(1);
   });
 });
+
+describe('computeScore — multiplier + edge coverage', () => {
+  it('applies marketMultiplier > 1 and clamps to 100', () => {
+    const boosted = { ...cfg, marketMultiplier: 1.5 };
+    const r = computeScore({ snapshot: richSnap, ageHours: 24, gate: gateUnknown, narrativeScore: null }, boosted);
+    // raw 90 * 1.5 = 135 -> clamped to 100
+    expect(r.conviction).toBe(100);
+    expect(r.marketMultiplier).toBe(1.5);
+  });
+  it('applies marketMultiplier < 1 as a proportional drag', () => {
+    const bear = { ...cfg, marketMultiplier: 0.5 };
+    const r = computeScore({ snapshot: richSnap, ageHours: 24, gate: gateUnknown, narrativeScore: null }, bear);
+    expect(r.conviction).toBe(45); // 90 * 0.5
+  });
+  it('an available sub-score of exactly 0 still counts (not treated as unavailable)', () => {
+    const strict = { ...cfg, structure: { liqMcapTiers: [{ min: 0.5, score: 80 }] } };
+    // structure ratio 0.12 < 0.5 -> tierScore 0 (available, value 0); scan still 100
+    const r = computeScore({ snapshot: richSnap, ageHours: 24, gate: gateUnknown, narrativeScore: null }, strict);
+    expect(r.availability.structure).toBe(true);
+    expect(r.subScores.structure).toBe(0);
+    expect(r.conviction).toBe(50); // (100*15 + 0*15) / 30
+  });
+});
+
+describe('scanScore — partial component availability', () => {
+  it('averages only the available components (liquidity only)', () => {
+    // only liquidity 120k -> 100; mcap/vol absent, age null => mean [100] = 100
+    expect(scanScore({ mcap: null, liquidityUsd: 120_000, volume24h: null }, null, cfg)).toBe(100);
+  });
+  it('averages two available components (liquidity + age)', () => {
+    // liquidity 10k -> 40; age 24h -> 100; vol/mcap absent (mcap null) => mean [40,100] = 70
+    expect(scanScore({ mcap: null, liquidityUsd: 10_000, volume24h: 500 }, 24, cfg)).toBe(70);
+  });
+});
