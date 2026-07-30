@@ -138,3 +138,7 @@ Env: no Docker/browser — integration tests + live UI deferred to user; guards 
 Pre-flight scan: clean. Note: Task 4 plan allows pruning unused flexRender/headers imports (documented deviation latitude).
 ## M1.5 Tasks
 (not started)
+
+M1.5 Task 1: complete (commits 2a36c5b..a27b731, review clean)
+  Minor (defer to final review): dashboardRows(NaN) would reach LIMIT NaN (defused at only call site's Number.isFinite guard; matches brief clamp).
+  USER-RUN DEFERRED: momentum integration case in dashboard.integration.test.ts.
