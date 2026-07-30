@@ -154,7 +154,7 @@ export default function DashboardTable() {
             <div key={i} className="h-[30px] rounded bg-neutral-900 animate-pulse" />
           ))}
         </div>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !error ? (
         <div className="py-16 text-center text-sm text-neutral-500">
           No tokens yet.
           <p className="mt-1 text-xs text-neutral-600">

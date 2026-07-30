@@ -40,9 +40,17 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
         if (!res.ok) { setError(`refresh failed (${res.status})`); return; }
         const data = (await res.json()) as { rows: ApiRow[]; total: number };
         if (!alive) return;
-        setDeltas(diffRows(prevRef.current, data.rows, Date.now()));
-        prevRef.current = data.rows;
-        setRows(data.rows);
+        // Preserve object identity for rows whose content is unchanged, so the
+        // memo'd row component actually skips re-rendering them on each poll.
+        // JSON compare is fine at 200 rows / 20s cadence.
+        const prevByCa = new Map((prevRef.current ?? []).map((r) => [r.ca, r]));
+        const nextRows = data.rows.map((n) => {
+          const p = prevByCa.get(n.ca);
+          return p && JSON.stringify(p) === JSON.stringify(n) ? p : n;
+        });
+        setDeltas(diffRows(prevRef.current, nextRows, Date.now()));
+        prevRef.current = nextRows;
+        setRows(nextRows);
         setTotal(data.total);
         setError(null);
         setLastGoodAt(Date.now());
