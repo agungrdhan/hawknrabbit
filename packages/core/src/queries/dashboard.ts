@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { sql, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
+import { tokens } from '../db/schema.js';
 
 export interface DashboardRow {
   ca: string; name: string; symbol: string;
@@ -112,4 +113,26 @@ export async function scoringInput(ca: string): Promise<ScoringInputRow | null> 
     supplyConcentration: r.supplyConcentration ?? 'unknown',
     failReasons: r.failReasons ?? [],
   };
+}
+
+/** Bounded set of CAs worth refreshing/scoring: watchlisted or snapshotted in the last 48h. */
+export async function activeRefreshSet(cap = 150): Promise<string[]> {
+  const n = Math.max(1, Math.min(1000, Math.floor(cap)));
+  const rows = await getDb().execute(sql`
+    SELECT t.ca FROM tokens t
+    WHERE t.watchlist = true
+       OR EXISTS (SELECT 1 FROM token_snapshots s
+                  WHERE s.token_ca = t.ca AND s.ts > now() - interval '48 hours')
+    ORDER BY t.watchlist DESC, t.first_seen_at DESC
+    LIMIT ${n}
+  `);
+  return (rows as unknown as any[]).map((r) => r.ca as string);
+}
+
+/** Subset of the given CAs that do NOT yet exist in tokens (intake dedupe). */
+export async function filterUnknownCas(cas: string[]): Promise<string[]> {
+  if (cas.length === 0) return [];
+  const known = await getDb().select({ ca: tokens.ca }).from(tokens).where(inArray(tokens.ca, cas));
+  const knownSet = new Set(known.map((r) => r.ca));
+  return cas.filter((ca) => !knownSet.has(ca));
 }

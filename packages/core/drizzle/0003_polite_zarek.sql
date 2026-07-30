@@ -1,0 +1,1 @@
+ALTER TABLE "tokens" ADD COLUMN "discovery_source" text DEFAULT 'seed' NOT NULL;

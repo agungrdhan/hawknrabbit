@@ -12,6 +12,7 @@ export const tokens = pgTable('tokens', {
   watchlist: boolean('watchlist').notNull().default(false),
   narrativeNote: text('narrative_note'),
   narrativeScore: doublePrecision('narrative_score'),
+  discoverySource: text('discovery_source').notNull().default('seed'),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {

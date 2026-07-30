@@ -4,7 +4,7 @@ import { tokens, tokenSnapshots, safetyChecks, rawResponses } from '../db/schema
 import type { DiscoveredToken, TokenMetrics } from '../types/domain.js';
 import type { GateResult } from '../scoring/gates.js';
 
-export async function upsertToken(t: DiscoveredToken): Promise<void> {
+export async function upsertToken(t: DiscoveredToken, source = 'seed'): Promise<void> {
   const db = getDb();
   await db
     .insert(tokens)
@@ -13,9 +13,11 @@ export async function upsertToken(t: DiscoveredToken): Promise<void> {
       name: t.name,
       symbol: t.symbol,
       pairCreatedAt: t.pairCreatedAt,
+      discoverySource: source,
     })
     .onConflictDoUpdate({
       target: tokens.ca,
+      // first-touch provenance: discoverySource is intentionally absent here
       set: { name: t.name, symbol: t.symbol, pairCreatedAt: t.pairCreatedAt },
     });
 }

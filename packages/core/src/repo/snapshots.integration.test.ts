@@ -6,6 +6,7 @@ import { upsertToken, insertSnapshot, insertSafety } from './snapshots.js';
 import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
 
 const ca = 'INTEG_CA_1';
+const ca2 = 'INTEG_CA_2';
 const now = new Date('2026-07-30T00:00:00Z');
 
 describe('snapshots repo (requires local Postgres + migrations)', () => {
@@ -14,6 +15,7 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     await db.delete(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca));
+    await db.delete(tokens).where(eq(tokens.ca, ca2));
     await closeDb();
   });
 
@@ -22,6 +24,15 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     await upsertToken({ ca, name: 'B', symbol: 'B', pairCreatedAt: null });
     const rows = await getDb().select().from(tokens).where(eq(tokens.ca, ca));
     expect(rows).toHaveLength(1);
+    expect(rows[0]?.symbol).toBe('B');
+  });
+
+  it('preserves first-touch discovery_source on conflicting upserts', async () => {
+    await upsertToken({ ca: ca2, name: 'A', symbol: 'A', pairCreatedAt: null }, 'profile');
+    await upsertToken({ ca: ca2, name: 'B', symbol: 'B', pairCreatedAt: null }, 'boost');
+    const rows = await getDb().select().from(tokens).where(eq(tokens.ca, ca2));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.discoverySource).toBe('profile');
     expect(rows[0]?.symbol).toBe('B');
   });
 
