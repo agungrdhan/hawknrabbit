@@ -149,3 +149,7 @@ M1.5 Task 2: complete (commits 0771108..97c2cab, review clean + tests locked)
 
 M1.5 Task 3: complete (commits ba88e41..ef9e5eb, review clean)
   Minor (defer): ApiRow omits narrative/gates fields the API returns (fine for dashboard; Task 4 doesn't render them); minScore input relies on browser sanitization.
+
+M1.5 Task 4: complete (commits 7e46dc9..f3f0814, review clean after fixes)
+  Fixed (Important): row object identity preserved in hook for content-unchanged rows -> memo actually skips re-renders at poll boundaries (design §5 promise now real). Fixed (Minor): empty state suppressed while error banner shows. Plan updated.
+  Note: rank arrows only rank-coherent under default sort (documented plan tradeoff).
