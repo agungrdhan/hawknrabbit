@@ -158,3 +158,11 @@ M1.5 Task 5: complete (commits ad5e78c..b18ae97, review clean)
   Minor (defer): Bubblemaps sandbox allow-scripts+allow-same-origin (trusted hardcoded src, plan-mandated); CopyCA compact prop unused (reserved for row usage).
 
 === ALL 5 M1.5 TASKS COMPLETE — 88/88 unit tests, both typechecks clean, build green. Next: final whole-branch review. ===
+
+=== M1.5 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 6aa3657) ===
+Fixed (Important x2): 15s clock tick drives now (memo comparator includes it; "As of" cells + error banner now advance — freshness honesty restored for dead-pipeline case); momentum integration test uses relative timestamps + sign assertion (was guaranteed to fail on deferred run).
+Decision (#3): post-LIMIT filter truncation accepted for M1.5; FilterBar label made honest ("showing X of top-200 window · N tracked"); SQL filter-pushdown logged as M2 item.
+Fixed (Minor x3): Bubblemaps open-in fallback link; CopyCA try/catch + failed state; hidden-tab loading unstick.
+Deferred Minors (M2/polish): header label duplication in dead column defs; list-payload projection; toggleSort desc-first on string col; countTokens each poll; limit=1000 unreachable from UI.
+Final: 5/5 tasks + whole-branch fixes. 88/88 unit tests, both typechecks, build green.
+M2 BACKLOG ITEMS FROM M1.5: SQL filter-pushdown ahead of LIMIT; filtered-count endpoint.
