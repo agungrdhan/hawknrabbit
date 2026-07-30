@@ -10,13 +10,17 @@ export default function BubblemapsEmbed({ ca }: { ca: string }) {
         <span>{open ? '▾ hide' : '▸ show'}</span>
       </button>
       {open && (
-        <iframe
-          src={`https://app.bubblemaps.io/sol/token/${ca}`}
-          className="mt-2 h-[420px] w-full rounded border border-neutral-800"
-          loading="lazy"
-          sandbox="allow-scripts allow-same-origin allow-popups"
-          title="Bubblemaps holder clusters"
-        />
+        <>
+          <a href={`https://app.bubblemaps.io/sol/token/${ca}`} target="_blank" rel="noreferrer"
+            className="mt-2 inline-block text-xs text-sky-400">open in Bubblemaps ↗</a>
+          <iframe
+            src={`https://app.bubblemaps.io/sol/token/${ca}`}
+            className="mt-2 h-[420px] w-full rounded border border-neutral-800"
+            loading="lazy"
+            sandbox="allow-scripts allow-same-origin allow-popups"
+            title="Bubblemaps holder clusters"
+          />
+        </>
       )}
     </section>
   );

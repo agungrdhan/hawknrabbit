@@ -8,6 +8,7 @@ import { insertScore } from '../repo/scores.js';
 import { seedConfig } from '../db/seed.js';
 import { computeScore } from '../scoring/score.js';
 import { DEFAULT_V1_CONFIG } from '../scoring/config.js';
+import type { GateResult } from '../scoring/gates.js';
 
 const ca = 'DASH_CA_1';
 const ts = new Date('2026-07-30T00:00:00Z');
@@ -59,15 +60,21 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
   });
 
   it('computes momentum6h from oldest-vs-latest score within 6h', async () => {
-    const earlier = new Date(ts.getTime() - 3 * 3600_000);
-    const r0 = computeScore(
-      { snapshot: { mcap: 1_000_000, liquidityUsd: 20_000, volume24h: 100_000 }, ageHours: 20,
-        gate: { passed: false, complete: false, gates: { lp: 'unknown', mint: 'pass', freeze: 'pass', honeypot: 'unknown', supplyConcentration: 'pass' }, failReasons: [], top10HolderPct: 10 },
-        narrativeScore: null },
+    const nowTs = new Date();
+    const earlier = new Date(nowTs.getTime() - 3 * 3600_000); // inside the 6h window at run time
+    const gate: GateResult = { passed: false, complete: false, gates: { lp: 'unknown', mint: 'pass', freeze: 'pass', honeypot: 'unknown', supplyConcentration: 'pass' }, failReasons: [], top10HolderPct: 10 };
+    const older = computeScore(
+      { snapshot: { mcap: 1_000_000, liquidityUsd: 20_000, volume24h: 100_000 }, ageHours: 20, gate, narrativeScore: null },
       DEFAULT_V1_CONFIG,
     );
-    await insertScore(ca, earlier, r0); // older, lower-liquidity score
+    const newer = computeScore(
+      { snapshot: { mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000 }, ageHours: 24, gate, narrativeScore: null },
+      DEFAULT_V1_CONFIG,
+    );
+    await insertScore(ca, earlier, older);
+    await insertScore(ca, nowTs, newer);
     const row = await tokenDetail(ca);
     expect(row!.momentum6h).not.toBeNull();
+    expect(row!.momentum6h!).toBeGreaterThan(0); // newer (richer snapshot) scores higher than older
   });
 });

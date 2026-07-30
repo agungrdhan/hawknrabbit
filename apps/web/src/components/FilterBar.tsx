@@ -42,7 +42,7 @@ export default function FilterBar(props: {
           onChange={(e) => set({ minScore: Number(e.target.value) })}
           className="w-14 bg-neutral-900 border border-neutral-700 rounded px-1" />
       </label>
-      <span className="text-neutral-600">showing {props.shown} of {props.total} · refreshes 20s</span>
+      <span className="text-neutral-600">showing {props.shown} of top-200 window · {props.total} tracked · refreshes 20s</span>
     </div>
   );
 }

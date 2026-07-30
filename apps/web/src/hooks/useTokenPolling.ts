@@ -28,7 +28,7 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
     prevRef.current = null; // filter change = fresh baseline, no false deltas
 
     async function load() {
-      if (document.visibilityState === 'hidden') return;
+      if (document.visibilityState === 'hidden') { setLoading(false); return; }
       if (inFlight.current) return; // never overlap
       const ctl = new AbortController();
       inFlight.current = ctl;

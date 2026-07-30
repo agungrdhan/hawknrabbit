@@ -1,5 +1,5 @@
 'use client';
-import { memo, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import {
   createColumnHelper, getCoreRowModel, getSortedRowModel,
@@ -72,14 +72,19 @@ const TableRow = memo(function TableRow(props: {
       <div className={fr.stale ? 'text-red-400' : 'text-neutral-500'}>{fr.label}</div>
     </Link>
   );
-}, (a, b) => a.r === b.r && a.delta === b.delta && a.rank === b.rank && a.style.transform === b.style.transform);
+}, (a, b) => a.r === b.r && a.delta === b.delta && a.rank === b.rank && a.style.transform === b.style.transform && a.now === b.now);
 
 export default function DashboardTable() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const { rows, deltas, total, loading, error, lastGoodAt } = useTokenPolling(filters);
   const [sorting, setSorting] = useState<SortingState>([{ id: 'conviction', desc: true }]);
   const parentRef = useRef<HTMLDivElement>(null);
-  const now = Date.now();
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const now = nowTick;
 
   const columns = useMemo(() => [
     col.accessor('conviction', { id: 'conviction', header: 'Conviction', sortUndefined: 'last' }),
@@ -134,7 +139,7 @@ export default function DashboardTable() {
 
       {error && (
         <div className="rounded border border-red-900 bg-red-950/60 px-3 py-1.5 text-xs text-red-300">
-          {error} · retrying — last good data {lastGoodAt ? `${Math.round((Date.now() - lastGoodAt) / 1000)}s ago` : 'never'}
+          {error} · retrying — last good data {lastGoodAt ? `${Math.round((now - lastGoodAt) / 1000)}s ago` : 'never'}
         </div>
       )}
 
