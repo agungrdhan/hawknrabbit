@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { diffRows, type RowDelta } from '@/lib/diff';
 import { buildQuery, type Filters } from '@/lib/filters';
 
@@ -60,9 +60,12 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
       } catch (e) {
         if (alive && (e as Error).name !== 'AbortError') setError('refresh failed (network)');
       } finally {
-        if (inFlight.current === ctl) inFlight.current = null;
+        if (inFlight.current === ctl) {
+          inFlight.current = null;
+          setFetching(false); // only the OWNING fetch may clear it — an aborted
+          // stale fetch's finally must not flip fetching while a newer one is live
+        }
         if (alive) setLoading(false);
-        setFetching(false);
       }
     }
 
@@ -80,5 +83,7 @@ export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
     };
   }, [filters, intervalMs]);
 
-  return { rows, deltas, total, loading, error, lastGoodAt, fetching, refresh: () => loadRef.current() };
+  const refresh = useCallback(() => loadRef.current(), []);
+
+  return { rows, deltas, total, loading, error, lastGoodAt, fetching, refresh };
 }
