@@ -166,3 +166,12 @@ Fixed (Minor x3): Bubblemaps open-in fallback link; CopyCA try/catch + failed st
 Deferred Minors (M2/polish): header label duplication in dead column defs; list-payload projection; toggleSort desc-first on string col; countTokens each poll; limit=1000 unreachable from UI.
 Final: 5/5 tasks + whole-branch fixes. 88/88 unit tests, both typechecks, build green.
 M2 BACKLOG ITEMS FROM M1.5: SQL filter-pushdown ahead of LIMIT; filtered-count endpoint.
+
+========================================
+# M1.6 — Discovery Breadth — Progress Ledger
+Branch: m1.6-discovery-breadth (stacked on m1.5-web-polish)
+Base: a4e376234721e86d15fd4d30f07b4e20ccc53e55
+Plan: docs/superpowers/plans/2026-07-30-m1.6-discovery-breadth.md
+Env note: local Homebrew Postgres NOW EXISTS (5432) + orchestrator may be running in background (task br7h75y8s) + dev server on :3000. Agents must NOT stop those or run the orchestrator themselves.
+## M1.6 Tasks
+(not started)
