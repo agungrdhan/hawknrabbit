@@ -21,3 +21,6 @@ export {
 export {
   upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses,
 } from './repo/snapshots.js';
+export {
+  latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
+} from './queries/tokens.js';
