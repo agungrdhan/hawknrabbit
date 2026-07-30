@@ -36,4 +36,6 @@ export {
 export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
 export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
-export { dashboardRows, tokenDetail, type DashboardRow } from './queries/dashboard.js';
+export {
+  dashboardRows, tokenDetail, scoringInput, type DashboardRow, type ScoringInputRow,
+} from './queries/dashboard.js';

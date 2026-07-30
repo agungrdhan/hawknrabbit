@@ -56,3 +56,35 @@ export async function tokenDetail(ca: string): Promise<DashboardRow | null> {
   const arr = rows as unknown as any[];
   return arr[0] ? mapRow(arr[0]) : null;
 }
+
+export interface ScoringInputRow {
+  ca: string; ageHours: number | null;
+  mcap: number | null; liquidityUsd: number | null; volume24h: number | null;
+  narrativeScore: number | null;
+  lp: string; mint: string; freeze: string; honeypot: string; supplyConcentration: string;
+  top10HolderPct: number | null; safetyPassed: boolean | null; failReasons: string[];
+}
+
+export async function scoringInput(ca: string): Promise<ScoringInputRow | null> {
+  const rows = await getDb().execute(sql`
+    SELECT
+      t.ca,
+      EXTRACT(EPOCH FROM (now() - COALESCE(t.pair_created_at, t.first_seen_at))) / 3600.0 AS "ageHours",
+      sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
+      t.narrative_score AS "narrativeScore",
+      sf.lp_locked_or_burned AS lp, sf.mint_revoked AS mint, sf.freeze_revoked AS freeze,
+      sf.honeypot, sf.supply_concentration AS "supplyConcentration",
+      sf.top10_holder_pct AS "top10HolderPct", sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons"
+    FROM tokens t
+    LEFT JOIN LATERAL (SELECT * FROM token_snapshots s WHERE s.token_ca=t.ca ORDER BY s.ts DESC LIMIT 1) sn ON true
+    LEFT JOIN LATERAL (SELECT * FROM safety_checks f WHERE f.token_ca=t.ca ORDER BY f.ts DESC LIMIT 1) sf ON true
+    WHERE t.ca = ${ca} LIMIT 1
+  `);
+  const r = (rows as unknown as any[])[0];
+  if (!r) return null;
+  return {
+    ...r,
+    ageHours: r.ageHours != null ? Number(r.ageHours) : null,
+    failReasons: r.failReasons ?? [],
+  };
+}

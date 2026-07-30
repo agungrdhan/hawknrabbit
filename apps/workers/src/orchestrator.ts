@@ -3,6 +3,7 @@ import {
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
+import { runScoringOnce } from './jobs/scorer.js';
 
 export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
   return new Date(now.getTime() + intervalMs);
@@ -20,6 +21,7 @@ function seedCas(): string[] {
 
 const DISCOVERY_INTERVAL_MS = 90_000;   // 90s
 const ENRICHMENT_INTERVAL_MS = 600_000; // 10min
+const SCORING_INTERVAL_MS = 120_000;    // 2min, after enrichment
 const PRUNE_INTERVAL_MS = 3_600_000;    // 1h
 
 // Entrypoint: `npm run orchestrator`
@@ -32,6 +34,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
   let nextDiscovery: Date | null = null;
   let nextEnrichment: Date | null = null;
+  let nextScoring: Date | null = null;
   let nextPrune: Date | null = null;
 
   console.log(`orchestrator started; ${cas.length} seed CAs`);
@@ -50,6 +53,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runEnrichmentOnce(cas, helius);
         console.log(new Date().toISOString(), 'enrichment', r);
         nextEnrichment = computeNextRun(now, ENRICHMENT_INTERVAL_MS, now);
+      }
+      if (dueNow(nextScoring, now)) {
+        const r = await runScoringOnce(cas);
+        console.log(new Date().toISOString(), 'scoring', r);
+        nextScoring = computeNextRun(now, SCORING_INTERVAL_MS, now);
       }
       if (dueNow(nextPrune, now)) {
         await pruneRawResponses();
