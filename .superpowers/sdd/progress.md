@@ -188,3 +188,9 @@ M1.6 Task 2: complete (commits 392597b..c07e183, review clean — zero issues)
 M1.6 Task 3: complete (commits 13f13ab..c51b06e, review clean)
   Minor (defer to final review): discovery test doesn't falsify just-intaken exclusion (mocked active set never overlaps); orchestrator tick() wiring untestable/untested (entrypoint-nested, predates); justTaken naming; dead ?? 'seed' fallback.
   NOTE: running background orchestrator still executes OLD code — restart after M1.6 completes.
+
+M1.6 Task 4: complete (commits 1d8ffb7..193fe50, review Needs-fixes -> fixed)
+  Fixed (Important x2): setFetching(false) guarded by owning-controller identity (no flicker on abort); refresh wrapped in useCallback (referentially stable). Plan updated.
+  Minor (defer): FilterBar wrap-earlier squeeze in flex row.
+
+=== ALL 4 M1.6 TASKS COMPLETE — 95/95 tests. Next: whole-branch review, live restart, PR. ===
