@@ -116,3 +116,9 @@ M1 Task 8: complete (commits e1cb13e..8615079, review clean after fix)
 M1 Task 9: complete (commits 6a70f26..005e958, review clean)
   Minor (defer to final review): dead safetyOnly state (setter never called — simplify or add third toggle); silent fetch failure (no refresh-failed indicator); <a> per row vs next/link; completeness rendered as text not styled badge. All brief-inherited.
   USER-RUN DEFERRED: live dashboard render/poll check via npm run dev:web.
+
+M1 Task 10: complete (commits 05360dd..4a54087, review clean after fix)
+  Fixed (Important): NarrativeForm surfaces save failures (error state) instead of false 'saved' on 400. Plan updated.
+  Minor (defer to final review): GateChecklist hardcodes <=25% label (config drift risk — could read DEFAULT_GATE_CONFIG.maxTop10HolderPct); page renders gates from score_history while top10 pct from safety_checks (<=2min transient skew, Task 5 query-shape design); notFound() without return (stylistic).
+
+=== ALL 10 M1 TASKS COMPLETE — 75/75 unit tests, both typechecks clean, next build green. Next: final whole-branch review. ===
