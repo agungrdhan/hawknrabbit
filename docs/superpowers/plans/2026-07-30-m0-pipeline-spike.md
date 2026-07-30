@@ -61,7 +61,7 @@
 ### Task 1: Monorepo scaffolding + test/typecheck harness
 
 **Files:**
-- Create: `package.json`, `tsconfig.base.json`, `vitest.config.ts`, `.gitignore` (already exists — verify), `packages/core/package.json`, `packages/core/tsconfig.json`, `packages/core/src/index.ts`, `apps/workers/package.json`, `apps/workers/tsconfig.json`
+- Create: `package.json`, `tsconfig.base.json`, `tsconfig.json` (root solution file), `vitest.config.ts`, `.gitignore` (already exists — verify), `packages/core/package.json`, `packages/core/tsconfig.json`, `packages/core/src/index.ts`, `apps/workers/package.json`, `apps/workers/tsconfig.json`
 - Test: `packages/core/src/smoke.test.ts`
 
 **Interfaces:**
@@ -130,6 +130,18 @@ describe('toolchain smoke', () => {
     "resolveJsonModule": true,
     "types": ["node"]
   }
+}
+```
+
+- [ ] **Step 3b: Create root `tsconfig.json` (solution file for `tsc -b`)**
+
+```json
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./apps/workers" }
+  ]
 }
 ```
 
