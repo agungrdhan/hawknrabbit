@@ -1,6 +1,11 @@
 import type { Source } from './source.js';
 import { ok, err, type Result, type TokenSecurity } from '../types/domain.js';
 
+export interface HeliusResult {
+  security: TokenSecurity;
+  raw: unknown;
+}
+
 interface TokenInfo {
   supply?: number;
   decimals?: number;
@@ -59,7 +64,7 @@ export function buildSecurity(
   };
 }
 
-export class HeliusAdapter implements Source<string, TokenSecurity> {
+export class HeliusAdapter implements Source<string, HeliusResult> {
   readonly name = 'helius';
   readonly enabled: boolean;
   constructor(private readonly apiKey: string | null) {
@@ -82,7 +87,7 @@ export class HeliusAdapter implements Source<string, TokenSecurity> {
     return json.result;
   }
 
-  async fetch(ca: string): Promise<Result<TokenSecurity>> {
+  async fetch(ca: string): Promise<Result<HeliusResult>> {
     if (!this.enabled) return err('helius disabled: no api key');
     try {
       const now = new Date();
@@ -96,7 +101,10 @@ export class HeliusAdapter implements Source<string, TokenSecurity> {
       };
       const top10 = computeTop10Pct(largest?.value ?? [], uiSupply);
 
-      return ok(buildSecurity(ca, authorities, top10, now), now);
+      return ok(
+        { security: buildSecurity(ca, authorities, top10, now), raw: { asset, largest } },
+        now,
+      );
     } catch (e) {
       return err(`helius fetch failed: ${(e as Error).message}`);
     }

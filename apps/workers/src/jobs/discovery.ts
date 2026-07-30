@@ -13,7 +13,7 @@ export async function runDiscoveryOnce(
     const r = await adapter.fetch(ca);
     if (r.status !== 'ok') { errors++; continue; }
     try {
-      await storeRaw('dexscreener', 'tokens', ca, { ca });
+      await storeRaw('dexscreener', 'tokens', ca, r.data.raw);
       await upsertToken(r.data.discovered);
       await insertSnapshot(r.data.metrics, 'dexscreener');
       processed++;

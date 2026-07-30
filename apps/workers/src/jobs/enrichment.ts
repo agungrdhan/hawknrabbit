@@ -1,6 +1,6 @@
 import {
   HeliusAdapter, evaluateGates, DEFAULT_GATE_CONFIG,
-  insertSafety, storeRaw, getEnv,
+  insertSafety, storeRaw, getEnv, ensureTokenExists,
 } from '@scanner/core';
 
 /** Run Helius security + hard gates for a set of CAs, writing safety_checks. */
@@ -13,10 +13,14 @@ export async function runEnrichmentOnce(
   let errors = 0;
   for (const ca of cas) {
     const r = await adapter.fetch(ca);
-    if (r.status !== 'ok') continue;
+    if (r.status !== 'ok') {
+      if (r.status === 'error') errors++;
+      continue;
+    }
     try {
-      await storeRaw('helius', 'getAsset+largest', ca, { ca });
-      const gate = evaluateGates(r.data, DEFAULT_GATE_CONFIG);
+      await storeRaw('helius', 'getAsset+largest', ca, r.data.raw);
+      await ensureTokenExists(ca);
+      const gate = evaluateGates(r.data.security, DEFAULT_GATE_CONFIG);
       await insertSafety(ca, gate, r.fetchedAt);
       processed++;
       if (!gate.passed) gatedFail++;

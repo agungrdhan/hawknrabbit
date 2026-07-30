@@ -19,7 +19,7 @@ export {
   HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply,
 } from './adapters/helius.js';
 export {
-  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses,
+  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, ensureTokenExists,
 } from './repo/snapshots.js';
 export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,

@@ -24,6 +24,7 @@ describe('runDiscoveryOnce', () => {
               {
                 discovered: { ca, name: 'G', symbol: 'G', pairCreatedAt: null },
                 metrics: { ca, priceUsd: 1, mcap: 1, liquidityUsd: 1, volume24h: 1, fetchedAt: now },
+                raw: { pairs: [] },
               },
               now,
             )

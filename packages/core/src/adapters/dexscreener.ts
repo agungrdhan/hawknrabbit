@@ -5,6 +5,12 @@ import {
 
 export const DEXSCREENER_TOKENS_URL = 'https://api.dexscreener.com/latest/dex/tokens';
 
+export interface DexScreenerResult {
+  discovered: DiscoveredToken;
+  metrics: TokenMetrics;
+  raw: unknown;
+}
+
 interface DsPair {
   chainId?: string;
   baseToken?: { address?: string; name?: string; symbol?: string };
@@ -55,17 +61,19 @@ export function parseTokenPairs(
 }
 
 export class DexScreenerAdapter
-  implements Source<string, { discovered: DiscoveredToken; metrics: TokenMetrics }>
+  implements Source<string, DexScreenerResult>
 {
   readonly name = 'dexscreener';
   readonly enabled = true;
 
-  async fetch(ca: string): Promise<Result<{ discovered: DiscoveredToken; metrics: TokenMetrics }>> {
+  async fetch(ca: string): Promise<Result<DexScreenerResult>> {
     try {
       const res = await globalThis.fetch(`${DEXSCREENER_TOKENS_URL}/${ca}`);
       if (!res.ok) return err(`dexscreener HTTP ${res.status}`);
       const body = await res.json();
-      return parseTokenPairs(body, ca, new Date());
+      const parsed = parseTokenPairs(body, ca, new Date());
+      if (parsed.status !== 'ok') return parsed;
+      return ok({ ...parsed.data, raw: body }, parsed.fetchedAt);
     } catch (e) {
       return err(`dexscreener fetch failed: ${(e as Error).message}`);
     }
