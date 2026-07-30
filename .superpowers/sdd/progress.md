@@ -79,3 +79,7 @@ Pre-flight scan: clean. Known plan-mandated items to watch (adjudicate, not bloc
 
 M1 Task 1: complete (commits 38f853f..d8b48a8, review clean)
   USER-RUN DEFERRED: npm run db:migrate to apply 0001_absurd_korath.sql.
+
+M1 Task 2: complete (commits a9b5680..edb1997, review clean after fix)
+  Fixed (Important): added boundary + invariant coverage over shipped DEFAULT_V1_CONFIG tier/age data (9 config tests). Plan updated.
+  Minor (defer): config version:string not literal-typed; tierScore/ageScore 0-fallthrough unreached by shipped config.
