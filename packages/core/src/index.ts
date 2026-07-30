@@ -24,3 +24,4 @@ export {
 export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
 } from './queries/tokens.js';
+export { configVersions, scoreHistory } from './db/schema.js';
