@@ -184,3 +184,7 @@ M1.6 Task 1: complete (commits c458491..b40b4c6, review clean)
 M1.6 Task 2: complete (commits 392597b..c07e183, review clean — zero issues)
   Migration 0003 APPLIED to live DB by controller (discovery_source column live).
   USER/CONTROLLER-RUN: provenance integration test runnable now (npm run test:integration).
+
+M1.6 Task 3: complete (commits 13f13ab..c51b06e, review clean)
+  Minor (defer to final review): discovery test doesn't falsify just-intaken exclusion (mocked active set never overlaps); orchestrator tick() wiring untestable/untested (entrypoint-nested, predates); justTaken naming; dead ?? 'seed' fallback.
+  NOTE: running background orchestrator still executes OLD code — restart after M1.6 completes.
