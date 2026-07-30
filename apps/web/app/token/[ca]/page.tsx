@@ -1,7 +1,11 @@
 import { tokenDetail } from '@scanner/core';
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
 import GateChecklist from '@/components/GateChecklist';
 import NarrativeForm from '@/components/NarrativeForm';
+import CopyCA from '@/components/CopyCA';
+import CompletenessPill from '@/components/CompletenessPill';
+import BubblemapsEmbed from '@/components/BubblemapsEmbed';
 import { usd } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -15,10 +19,13 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
 
   return (
     <main className="p-4 pb-10 max-w-3xl space-y-5">
-      <a href="/" className="text-xs text-neutral-500 hover:text-neutral-300">← back</a>
+      <Link href="/" className="text-xs text-neutral-500 hover:text-neutral-300">← back</Link>
       <header>
         <h1 className="text-lg text-neutral-100">{row.symbol} <span className="text-neutral-500 text-sm">{row.name}</span></h1>
-        <p className="text-xs text-neutral-500 break-all">{row.ca}</p>
+        <div className="flex items-center gap-2">
+          <p className="text-xs text-neutral-500 break-all">{row.ca}</p>
+          <CopyCA ca={row.ca} />
+        </div>
         <div className="mt-1 flex gap-3 text-xs text-sky-400">
           <a href={`https://dexscreener.com/solana/${row.ca}`} target="_blank" rel="noreferrer">DEX Screener</a>
           <a href={`https://gmgn.ai/sol/token/${row.ca}`} target="_blank" rel="noreferrer">GMGN</a>
@@ -30,7 +37,15 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
         <div className="rounded border border-neutral-800 p-3">
           <h2 className="text-xs uppercase text-neutral-500 mb-2">Conviction</h2>
           <p className="text-3xl text-neutral-100">{row.conviction != null ? row.conviction.toFixed(0) : '—'}</p>
-          {completeness && <p className="text-xs text-neutral-500 mt-1">{completeness.active}/{completeness.total} sub-scores active{completeness.pending?.length ? ` · pending: ${completeness.pending.join(', ')}` : ''}</p>}
+          {row.momentum6h != null && (
+            <p className={`text-xs ${row.momentum6h > 0 ? 'text-emerald-400' : row.momentum6h < 0 ? 'text-red-400' : 'text-neutral-500'}`}>
+              {row.momentum6h > 0 ? '+' : ''}{row.momentum6h.toFixed(0)} in 6h
+            </p>
+          )}
+          <div className="mt-1 flex items-center gap-1.5">
+            <CompletenessPill c={completeness} />
+            {completeness && <p className="text-xs text-neutral-500">{completeness.active}/{completeness.total} sub-scores active{completeness.pending?.length ? ` · pending: ${completeness.pending.join(', ')}` : ''}</p>}
+          </div>
           <ul className="mt-2 text-xs space-y-0.5">
             {Object.entries(subs).map(([k, v]) => <li key={k} className="flex justify-between"><span className="text-neutral-400">{k}</span><span>{Number(v).toFixed(0)}</span></li>)}
           </ul>
@@ -51,6 +66,8 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
         <GateChecklist gates={row.gates as Record<string, string> | null} top10={row.top10HolderPct} />
         {row.failReasons.length > 0 && <p className="mt-2 text-xs text-red-400">Failed: {row.failReasons.join('; ')}</p>}
       </section>
+
+      <BubblemapsEmbed ca={row.ca} />
 
       <section className="rounded border border-neutral-800 p-3">
         <h2 className="text-xs uppercase text-neutral-500 mb-2">Narrative (stage 2 — manual)</h2>
