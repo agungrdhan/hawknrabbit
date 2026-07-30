@@ -175,3 +175,8 @@ Plan: docs/superpowers/plans/2026-07-30-m1.6-discovery-breadth.md
 Env note: local Homebrew Postgres NOW EXISTS (5432) + orchestrator may be running in background (task br7h75y8s) + dev server on :3000. Agents must NOT stop those or run the orchestrator themselves.
 ## M1.6 Tasks
 (not started)
+
+M1.6 Task 1: complete (commits c458491..b40b4c6, review clean)
+  Minor (defer): parseTokenPairs/Multi share ~14 duplicated normalization lines (extract helper later); fetchBatch([]) produces trailing-slash URL (degrades safely to err/empty).
+  Note: implementer claimed files "pre-existed" (confusion); controller verified commit contents independently — correct.
+  Milestone context: HELIUS_API_KEY now live — enrichment producing real gates (4/5 seed majors hard-fail on concentration, correctly).
