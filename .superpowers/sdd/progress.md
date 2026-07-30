@@ -76,3 +76,6 @@ Env: no Docker / no Next-server / no Helius -> integration tests, live app, db:m
 Pre-flight scan: clean. Known plan-mandated items to watch (adjudicate, not block): raw-SQL any[] casts in dashboard queries (M0 precedent); config.ts gains DB import in Task 4 (couples pure config to db/client, import-only, acceptable).
 ## M1 Tasks
 (not started)
+
+M1 Task 1: complete (commits 38f853f..d8b48a8, review clean)
+  USER-RUN DEFERRED: npm run db:migrate to apply 0001_absurd_korath.sql.
