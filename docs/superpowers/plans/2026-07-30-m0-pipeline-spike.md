@@ -1252,7 +1252,7 @@ git commit -m "feat: add DEX Screener discovery adapter with fixture-tested pars
   "result": {
     "id": "CA_SOLANA_1",
     "token_info": {
-      "supply": 1000000000,
+      "supply": 1000000000000,
       "decimals": 6,
       "mint_authority": null,
       "freeze_authority": null
@@ -1260,6 +1260,8 @@ git commit -m "feat: add DEX Screener discovery adapter with fixture-tested pars
   }
 }
 ```
+
+*Note: `supply` 1e12 with `decimals` 6 gives a `uiTotalSupply` of 1,000,000 — coherent with the largest-accounts fixture below (two holders totalling 200,000 ui = 20%).*
 
 - [ ] **Step 2: Create fixture `packages/core/test/fixtures/helius-largest.json`**
 
@@ -1379,6 +1381,15 @@ export function parseAssetAuthorities(getAssetResult: unknown): {
   return { mintAuthorityRevoked: mint, freezeAuthorityRevoked: freeze };
 }
 
+/** Pure: convert raw on-chain supply + decimals into UI (human) token units. */
+export function deriveUiSupply(
+  supply: number | null | undefined,
+  decimals: number | null | undefined,
+): number | null {
+  if (supply == null) return null;
+  return supply / Math.pow(10, decimals ?? 0);
+}
+
 interface LargestAccount { uiAmount?: number }
 
 export function computeTop10Pct(
@@ -1438,9 +1449,7 @@ export class HeliusAdapter implements Source<string, TokenSecurity> {
       const asset = await this.rpc('getAsset', { id: ca });
       const authorities = parseAssetAuthorities(asset);
       const info = (asset as { token_info?: TokenInfo } | undefined)?.token_info;
-      const decimals = info?.decimals ?? 0;
-      const uiSupply =
-        info?.supply != null ? info.supply / Math.pow(10, decimals) : null;
+      const uiSupply = deriveUiSupply(info?.supply, info?.decimals);
 
       const largest = (await this.rpc('getTokenLargestAccounts', [ca])) as {
         value?: { uiAmount?: number }[];
@@ -1464,7 +1473,7 @@ Expected: PASS (6 tests).
 
 ```ts
 export {
-  HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity,
+  HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply,
 } from './adapters/helius.js';
 ```
 
