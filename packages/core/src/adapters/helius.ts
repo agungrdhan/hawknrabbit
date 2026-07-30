@@ -21,6 +21,15 @@ export function parseAssetAuthorities(getAssetResult: unknown): {
   return { mintAuthorityRevoked: mint, freezeAuthorityRevoked: freeze };
 }
 
+/** Pure: convert raw on-chain supply + decimals into UI (human) token units. */
+export function deriveUiSupply(
+  supply: number | null | undefined,
+  decimals: number | null | undefined,
+): number | null {
+  if (supply == null) return null;
+  return supply / Math.pow(10, decimals ?? 0);
+}
+
 interface LargestAccount { uiAmount?: number }
 
 export function computeTop10Pct(
@@ -80,9 +89,7 @@ export class HeliusAdapter implements Source<string, TokenSecurity> {
       const asset = await this.rpc('getAsset', { id: ca });
       const authorities = parseAssetAuthorities(asset);
       const info = (asset as { token_info?: TokenInfo } | undefined)?.token_info;
-      const decimals = info?.decimals ?? 0;
-      const uiSupply =
-        info?.supply != null ? info.supply / Math.pow(10, decimals) : null;
+      const uiSupply = deriveUiSupply(info?.supply, info?.decimals);
 
       const largest = (await this.rpc('getTokenLargestAccounts', [ca])) as {
         value?: { uiAmount?: number }[];

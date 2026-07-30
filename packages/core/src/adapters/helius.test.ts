@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseAssetAuthorities, computeTop10Pct, buildSecurity } from './helius.js';
+import { parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply } from './helius.js';
 
 const asset = JSON.parse(
   readFileSync(new URL('../../test/fixtures/helius-asset.json', import.meta.url), 'utf8'),
@@ -28,6 +28,12 @@ describe('parseAssetAuthorities', () => {
     expect(a.mintAuthorityRevoked).toBeNull();
     expect(a.freezeAuthorityRevoked).toBeNull();
   });
+
+  it('returns null (unknown) when token_info is present but the authority key is absent', () => {
+    const a = parseAssetAuthorities({ token_info: { supply: 1, decimals: 0 } });
+    expect(a.mintAuthorityRevoked).toBeNull();
+    expect(a.freezeAuthorityRevoked).toBeNull();
+  });
 });
 
 describe('computeTop10Pct', () => {
@@ -40,6 +46,28 @@ describe('computeTop10Pct', () => {
   it('returns null when supply is null or zero', () => {
     expect(computeTop10Pct(largest.result.value, null)).toBeNull();
     expect(computeTop10Pct(largest.result.value, 0)).toBeNull();
+  });
+
+  it('yields 20% when supply is derived from the asset fixture (fixtures cohere)', () => {
+    const ti = asset.result.token_info;
+    const uiSupply = deriveUiSupply(ti.supply, ti.decimals);
+    expect(computeTop10Pct(largest.result.value, uiSupply)).toBeCloseTo(20);
+  });
+});
+
+describe('deriveUiSupply', () => {
+  it('converts raw supply + decimals to UI units (asset fixture -> 1,000,000)', () => {
+    const ti = asset.result.token_info;
+    expect(deriveUiSupply(ti.supply, ti.decimals)).toBe(1_000_000);
+  });
+
+  it('returns null when supply is null/undefined', () => {
+    expect(deriveUiSupply(null, 6)).toBeNull();
+    expect(deriveUiSupply(undefined, 6)).toBeNull();
+  });
+
+  it('treats missing decimals as 0', () => {
+    expect(deriveUiSupply(500, null)).toBe(500);
   });
 });
 
