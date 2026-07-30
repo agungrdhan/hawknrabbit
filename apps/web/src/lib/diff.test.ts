@@ -37,4 +37,20 @@ describe('diffRows', () => {
     const d = diffRows([row('A', 50, 1000)], [row('A', 50, 1500)], NOW);
     expect(d.get('A')?.mcapDelta).toBe(500);
   });
+
+  it('value->null transition marks the row changed with a null delta', () => {
+    const d = diffRows([row('A', 55)], [row('A', null)], NOW);
+    expect(d.has('A')).toBe(true);
+    expect(d.get('A')?.convictionDelta).toBeNull();
+  });
+
+  it('rows with both-null fields and no other change stay absent', () => {
+    const d = diffRows([row('A', null)], [row('A', null)], NOW);
+    expect(d.has('A')).toBe(false);
+  });
+
+  it('fully identical non-null rows stay absent', () => {
+    const d = diffRows([row('A', 50, 1000)], [row('A', 50, 1000)], NOW);
+    expect(d.has('A')).toBe(false);
+  });
 });
