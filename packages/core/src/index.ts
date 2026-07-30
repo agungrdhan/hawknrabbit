@@ -29,3 +29,7 @@ export {
   DEFAULT_V1_CONFIG, tierScore, ageScore,
   type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
 } from './scoring/config.js';
+export {
+  computeScore, scanScore, structureScore,
+  type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
+} from './scoring/score.js';
