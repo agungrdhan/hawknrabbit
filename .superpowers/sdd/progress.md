@@ -142,3 +142,7 @@ Pre-flight scan: clean. Note: Task 4 plan allows pruning unused flexRender/heade
 M1.5 Task 1: complete (commits 2a36c5b..a27b731, review clean)
   Minor (defer to final review): dashboardRows(NaN) would reach LIMIT NaN (defused at only call site's Number.isFinite guard; matches brief clamp).
   USER-RUN DEFERRED: momentum integration case in dashboard.integration.test.ts.
+
+M1.5 Task 2: complete (commits 0771108..97c2cab, review clean + tests locked)
+  Notable: implementer correctly caught that the PLAN's reference diffRows failed its own test 5 (null->value transition); adapted presence gate to raw value comparison. Plan corrected. +3 symmetric regression tests (9 diff tests).
+  Minor (defer): numDelta zero-collapse vs changed-gate duplication risk (commented in code).
