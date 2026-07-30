@@ -12,10 +12,16 @@ export async function runDiscoveryOnce(
   for (const ca of cas) {
     const r = await adapter.fetch(ca);
     if (r.status !== 'ok') { errors++; continue; }
-    await storeRaw('dexscreener', 'tokens', ca, { ca });
-    await upsertToken(r.data.discovered);
-    await insertSnapshot(r.data.metrics, 'dexscreener');
-    processed++;
+    try {
+      await storeRaw('dexscreener', 'tokens', ca, { ca });
+      await upsertToken(r.data.discovered);
+      await insertSnapshot(r.data.metrics, 'dexscreener');
+      processed++;
+    } catch (e) {
+      // One bad write must not sink the whole batch — count and continue.
+      errors++;
+      console.error(`discovery write failed for ${ca}:`, (e as Error).message);
+    }
   }
   return { processed, errors };
 }

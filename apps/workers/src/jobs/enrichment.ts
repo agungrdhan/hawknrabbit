@@ -7,19 +7,26 @@ import {
 export async function runEnrichmentOnce(
   cas: string[],
   adapter: HeliusAdapter,
-): Promise<{ processed: number; gatedFail: number }> {
+): Promise<{ processed: number; gatedFail: number; errors: number }> {
   let processed = 0;
   let gatedFail = 0;
+  let errors = 0;
   for (const ca of cas) {
     const r = await adapter.fetch(ca);
     if (r.status !== 'ok') continue;
-    await storeRaw('helius', 'getAsset+largest', ca, { ca });
-    const gate = evaluateGates(r.data, DEFAULT_GATE_CONFIG);
-    await insertSafety(ca, gate, r.fetchedAt);
-    processed++;
-    if (!gate.passed) gatedFail++;
+    try {
+      await storeRaw('helius', 'getAsset+largest', ca, { ca });
+      const gate = evaluateGates(r.data, DEFAULT_GATE_CONFIG);
+      await insertSafety(ca, gate, r.fetchedAt);
+      processed++;
+      if (!gate.passed) gatedFail++;
+    } catch (e) {
+      // One bad write must not sink the whole batch — count and continue.
+      errors++;
+      console.error(`enrichment write failed for ${ca}:`, (e as Error).message);
+    }
   }
-  return { processed, gatedFail };
+  return { processed, gatedFail, errors };
 }
 
 function seedCas(): string[] {
