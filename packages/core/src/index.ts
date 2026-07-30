@@ -25,3 +25,7 @@ export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
 } from './queries/tokens.js';
 export { configVersions, scoreHistory } from './db/schema.js';
+export {
+  DEFAULT_V1_CONFIG, tierScore, ageScore,
+  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
+} from './scoring/config.js';
