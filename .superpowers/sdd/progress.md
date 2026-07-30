@@ -122,3 +122,9 @@ M1 Task 10: complete (commits 05360dd..4a54087, review clean after fix)
   Minor (defer to final review): GateChecklist hardcodes <=25% label (config drift risk — could read DEFAULT_GATE_CONFIG.maxTop10HolderPct); page renders gates from score_history while top10 pct from safety_checks (<=2min transient skew, Task 5 query-shape design); notFound() without return (stylistic).
 
 === ALL 10 M1 TASKS COMPLETE — 75/75 unit tests, both typechecks clean, next build green. Next: final whole-branch review. ===
+
+=== M1 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 611305f) ===
+Fixed (Critical): default dashboard list was structurally empty (safetyPassed never true in M1). Now: score_history.hard_fail persisted (migration 0002), safety tri-state param (notfailed default/all/passed/failed), dashboard select replaces dead safetyOnly state, unchecked shows neutral gray.
+Fixed (Important x5): integration tests serialized + FK-safe config test (restores v1 via seedConfig); apps/web loads repo-root .env via @next/env + .env.example documents APP_PASSWORD/SESSION_SECRET; orchestrator seeds config at startup + root README quickstart; logout 303-redirects to /login; secure cookie only in production (Safari localhost).
+Remaining Minors deferred to M2/polish: availability payload unrendered; GET /api/tokens/[ca] unconsumed; score_history retention; typecheck doesn't chain typecheck:web; zero-volume renders em-dash; GateChecklist hardcoded threshold label; gates-vs-safety skew (~10min, fix via hard_fail-driven UI later).
+Final state: 10/10 M1 tasks + whole-branch fixes. 75/75 unit tests, both typechecks clean, next build green. M1 DoD satisfied pending user's live run.
