@@ -34,3 +34,6 @@ Task 5: complete (commits 639a0f6..75e1e90, review clean after fix)
 
 Task 6: complete (commits ac6acc6..b9982e9, review clean)
   Minor (defer to final review): bucket tests don't cover negative-elapsed clamp (Math.max(0,...)) nor default cost=1 nor cost>capacity/fractional refill. Code correct by inspection; consider adding a regression test for the clock-rollback clamp at final review.
+
+Task 7: complete (commits 937cefa..68ef18d, review clean)
+  Minor (defer to final review): parseTokenPairs should Array.isArray-guard body.pairs (public export; caller's try/catch covers it today); num() uses lenient parseFloat; deepest-liquidity reduce untested with 2+ solana pairs. Consider hardening at final review.
