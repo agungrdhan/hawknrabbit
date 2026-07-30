@@ -33,3 +33,12 @@ export async function verifySession(token: string | undefined, secret: string): 
   for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
   return diff === 0;
 }
+
+/** Constant-time equality of two strings via HMAC comparison (timing-safe). */
+export async function safeEqual(a: string, b: string, secret: string): Promise<boolean> {
+  const [ha, hb] = await Promise.all([hmac(a, secret), hmac(b, secret)]);
+  if (ha.length !== hb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ha.length; i++) diff |= ha.charCodeAt(i) ^ hb.charCodeAt(i);
+  return diff === 0;
+}
