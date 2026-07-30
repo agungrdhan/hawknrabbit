@@ -49,3 +49,7 @@ Task 9: complete (commits 9c405a0..98c0df4, review clean)
 Task 10: complete (commits fae7cea..ab56bc1, review clean)
   Adjudicated (plan-mandated, accepted for M0): `as unknown as any[]` cast on raw SQL rows (Important, but inherent to raw DISTINCT ON; integration test is the guard); failed/passed each call latestSafetyByToken (double query if both needed); no passedSafetyList test. Revisit in M1 dashboard work.
   USER-RUN DEFERRED: Task 10 — `npm run test:integration` for tokens.integration.test.ts (needs Postgres).
+
+Task 11: complete (commits c1db924..0d9b68c, review clean after fix)
+  Fixed (Important): per-CA try/catch in runDiscoveryOnce/runEnrichmentOnce so one bad write doesn't abort the batch; enrichment now returns {processed,gatedFail,errors}; added enrichment.test.ts exercising the real gate engine. Plan updated.
+  USER-RUN DEFERRED: Task 11 Step 6 live smoke — `DISCOVERY_SEED_CAS=... npm run discovery` / `npm run enrichment` (needs Postgres + HELIUS_API_KEY).
