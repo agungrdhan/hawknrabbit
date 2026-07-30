@@ -106,3 +106,9 @@ M1 Task 7: complete (commits e3c1e83..a4c317d, review clean after fixes)
   Fixed (Important): middleware fails CLOSED on missing SESSION_SECRET (empty-key HMAC cookie was forgeable — reviewer precomputed it); timing-safe password compare via safeEqual; +2 session tests (6 total). Plan updated.
   Note: next build fully succeeds in-agent (no DB needed at build time).
   USER-RUN DEFERRED: set APP_PASSWORD/SESSION_SECRET in .env; live login via npm run dev:web.
+
+M1 Task 8: complete (commits e1cb13e..8615079, review clean after fix)
+  Fixed (Important): narrative POST validates body — score must be number in [0,100] or null (feeds scoring engine), note string|null, watchlist boolean; malformed JSON -> 400. Plan updated.
+  Deviation (accepted): experimental.extensionAlias in next.config.mjs so webpack resolves @scanner/core's NodeNext .js->.ts specifiers (source-only package); reviewer judged it the right minimal fix.
+  Minor (defer to final review): garbage numeric query params (NaN) silently no-op filters (plan-mandated); narrative POST doesn't 404 unknown ca; no try/catch was on req.json (now fixed).
+  USER-RUN DEFERRED: narrative.integration.test.ts + live route checks.
