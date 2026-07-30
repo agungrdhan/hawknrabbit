@@ -1,11 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseTokenPairs } from './dexscreener.js';
+import { parseTokenPairs, parseTokenFeed, parseTokenPairsMulti } from './dexscreener.js';
 
 const body = JSON.parse(
   readFileSync(new URL('../../test/fixtures/dexscreener-tokens.json', import.meta.url), 'utf8'),
 );
 const now = new Date('2026-07-30T00:00:00Z');
+const feed = JSON.parse(
+  readFileSync(new URL('../../test/fixtures/dexscreener-feed.json', import.meta.url), 'utf8'),
+);
+const batch = JSON.parse(
+  readFileSync(new URL('../../test/fixtures/dexscreener-batch.json', import.meta.url), 'utf8'),
+);
 
 describe('parseTokenPairs', () => {
   it('picks the highest-liquidity SOLANA pair and normalizes metrics', () => {
@@ -39,5 +45,27 @@ describe('parseTokenPairs', () => {
     expect(r.status).toBe('ok');
     if (r.status !== 'ok') return;
     expect(r.data.metrics.mcap).toBe(1200000);
+  });
+});
+
+describe('parseTokenFeed', () => {
+  it('returns solana addresses, deduped, order-preserving', () => {
+    expect(parseTokenFeed(feed)).toEqual(['FEED_CA_1', 'FEED_CA_2']);
+  });
+  it('returns [] for malformed bodies', () => {
+    expect(parseTokenFeed(null)).toEqual([]);
+    expect(parseTokenFeed({ nope: 1 })).toEqual([]);
+  });
+});
+
+describe('parseTokenPairsMulti', () => {
+  it('groups by solana base token, deepest-liquidity pair wins', () => {
+    const m = parseTokenPairsMulti(batch, now);
+    expect([...m.keys()].sort()).toEqual(['BATCH_CA_1', 'BATCH_CA_2']);
+    expect(m.get('BATCH_CA_1')!.metrics.liquidityUsd).toBe(90000); // P2 beats P1
+    expect(m.get('BATCH_CA_2')!.metrics.mcap).toBe(120000);        // fdv fallback
+  });
+  it('returns an empty map for malformed bodies', () => {
+    expect(parseTokenPairsMulti(null, now).size).toBe(0);
   });
 });

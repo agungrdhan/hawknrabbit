@@ -1,0 +1,6 @@
+[
+  { "url": "https://dexscreener.com/solana/FEED1", "chainId": "solana", "tokenAddress": "FEED_CA_1", "description": "new meme" },
+  { "url": "https://dexscreener.com/ethereum/X", "chainId": "ethereum", "tokenAddress": "ETH_CA" },
+  { "url": "https://dexscreener.com/solana/FEED2", "chainId": "solana", "tokenAddress": "FEED_CA_2" },
+  { "url": "https://dexscreener.com/solana/FEED1", "chainId": "solana", "tokenAddress": "FEED_CA_1" }
+]

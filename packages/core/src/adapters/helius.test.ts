@@ -1,12 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply } from './helius.js';
+import {
+  parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply, parsePumpFunCreates,
+} from './helius.js';
 
 const asset = JSON.parse(
   readFileSync(new URL('../../test/fixtures/helius-asset.json', import.meta.url), 'utf8'),
 );
 const largest = JSON.parse(
   readFileSync(new URL('../../test/fixtures/helius-largest.json', import.meta.url), 'utf8'),
+);
+const pump = JSON.parse(
+  readFileSync(new URL('../../test/fixtures/helius-pumpfun.json', import.meta.url), 'utf8'),
 );
 
 describe('parseAssetAuthorities', () => {
@@ -86,5 +91,14 @@ describe('buildSecurity', () => {
     expect(sec.lpBurnedOrLocked).toBeNull();
     expect(sec.honeypot).toBeNull();
     expect(sec.fetchedAt).toEqual(now);
+  });
+});
+
+describe('parsePumpFunCreates', () => {
+  it('extracts mints from CREATE txs only, deduped, skipping empty transfers', () => {
+    expect(parsePumpFunCreates(pump)).toEqual(['PUMP_MINT_1', 'PUMP_MINT_2']);
+  });
+  it('returns [] for malformed bodies', () => {
+    expect(parsePumpFunCreates(null)).toEqual([]);
   });
 });
