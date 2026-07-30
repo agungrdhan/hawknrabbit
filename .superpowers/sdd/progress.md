@@ -128,3 +128,13 @@ Fixed (Critical): default dashboard list was structurally empty (safetyPassed ne
 Fixed (Important x5): integration tests serialized + FK-safe config test (restores v1 via seedConfig); apps/web loads repo-root .env via @next/env + .env.example documents APP_PASSWORD/SESSION_SECRET; orchestrator seeds config at startup + root README quickstart; logout 303-redirects to /login; secure cookie only in production (Safari localhost).
 Remaining Minors deferred to M2/polish: availability payload unrendered; GET /api/tokens/[ca] unconsumed; score_history retention; typecheck doesn't chain typecheck:web; zero-volume renders em-dash; GateChecklist hardcoded threshold label; gates-vs-safety skew (~10min, fix via hard_fail-driven UI later).
 Final state: 10/10 M1 tasks + whole-branch fixes. 75/75 unit tests, both typechecks clean, next build green. M1 DoD satisfied pending user's live run.
+
+========================================
+# M1.5 — Delta-First Web Polish — Progress Ledger
+Branch: m1.5-web-polish (stacked on m1-score-dashboard)
+Base commit: cbb02cf5eac56cbc9da5adb4d7e2a712d502bd62
+Plan: docs/superpowers/plans/2026-07-30-m1.5-web-polish.md
+Env: no Docker/browser — integration tests + live UI deferred to user; guards = unit tests + both typechecks + next build.
+Pre-flight scan: clean. Note: Task 4 plan allows pruning unused flexRender/headers imports (documented deviation latitude).
+## M1.5 Tasks
+(not started)
