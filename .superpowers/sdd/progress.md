@@ -27,3 +27,7 @@ Task 3: complete (commits 6003d25..97110b4, review Needs-fixes -> fixed & verifi
 
 Task 4: complete (commits 97110b4..2542668, review clean)
   Note: implementer's `git add -A` swept controller's plan/ledger edits into the task commit (harmless). Going forward controller commits bookkeeping before dispatch.
+
+Task 5: complete (commits 639a0f6..75e1e90, review clean after fix)
+  Fixed (Important): supplyConcentration gate now guards null/NaN/<0/>100 -> 'unknown' (fail-safe). +3 tests (11 gate tests total). Plan updated to match.
+  Minor (defer to final review): failReason casing 'LP...' vs lowercase others; failReasons not emitted for 'unknown' gates (by design, consumers check `complete`/gates.*).
