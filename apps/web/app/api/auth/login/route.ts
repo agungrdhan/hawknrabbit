@@ -13,6 +13,6 @@ export async function POST(req: Request) {
   }
   const token = await signSession(SESSION_PAYLOAD, sessionSecret());
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', secure: true });
+  jar.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' });
   return NextResponse.json({ ok: true });
 }

@@ -4,8 +4,8 @@ import { SESSION_COOKIE } from '@/lib/session';
 
 export const runtime = 'nodejs';
 
-export async function POST() {
+export async function POST(req: Request) {
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
-  return NextResponse.json({ ok: true });
+  return NextResponse.redirect(new URL('/login', req.url), 303);
 }

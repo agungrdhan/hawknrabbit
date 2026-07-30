@@ -12,6 +12,7 @@ export async function insertScore(tokenCa: string, ts: Date, r: ScoreResult): Pr
     completeness: r.completeness,
     gates: r.gates,
     marketMultiplier: r.marketMultiplier,
+    hardFail: r.hardFail,
     configVersion: r.configVersion,
   });
 }

@@ -8,22 +8,21 @@ interface Row {
   mcap: number | null; liquidityUsd: number | null; volume24h: number | null; snapshotTs: string | null;
   conviction: number | null; subScores: Record<string, number> | null;
   completeness: { active: number; total: number } | null; scoreTs: string | null;
+  hardFail: boolean | null;
   safetyPassed: boolean | null; failReasons: string[]; safetyTs: string | null;
 }
 
 export default function DashboardTable() {
   const [rows, setRows] = useState<Row[]>([]);
-  const [safetyOnly, setSafetyOnly] = useState(true);
+  const [safety, setSafety] = useState<'notfailed' | 'all' | 'passed' | 'failed'>('notfailed');
   const [minScore, setMinScore] = useState(0);
-  const [showFailed, setShowFailed] = useState(false);
   const parentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
     async function load() {
       const qs = new URLSearchParams();
-      if (safetyOnly && !showFailed) qs.set('safetyPassed', 'true');
-      if (showFailed) qs.set('safetyPassed', 'false');
+      if (safety !== 'notfailed') qs.set('safety', safety);
       if (minScore > 0) qs.set('minScore', String(minScore));
       const res = await fetch(`/api/tokens?${qs.toString()}`, { cache: 'no-store' });
       if (!res.ok) return;
@@ -33,7 +32,7 @@ export default function DashboardTable() {
     load();
     const id = setInterval(load, 20_000);
     return () => { alive = false; clearInterval(id); };
-  }, [safetyOnly, minScore, showFailed]);
+  }, [safety, minScore]);
 
   const virt = useVirtualizer({
     count: rows.length,
@@ -51,8 +50,14 @@ export default function DashboardTable() {
     <div className="space-y-2">
       <div className="flex items-center gap-4 text-xs text-neutral-400">
         <label className="flex items-center gap-1">
-          <input type="checkbox" checked={showFailed} onChange={(e) => setShowFailed(e.target.checked)} />
-          Failed-safety list
+          Safety
+          <select value={safety} onChange={(e) => setSafety(e.target.value as typeof safety)}
+            className="bg-neutral-900 border border-neutral-700 rounded px-1">
+            <option value="notfailed">Not failed</option>
+            <option value="all">All</option>
+            <option value="passed">Passed only</option>
+            <option value="failed">Failed list</option>
+          </select>
         </label>
         <label className="flex items-center gap-1">
           Min score
@@ -87,8 +92,16 @@ export default function DashboardTable() {
                 <div>{usd(r.liquidityUsd)}</div>
                 <div>{volMc}</div>
                 <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
-                <div className={r.safetyPassed === false ? 'text-amber-400' : 'text-emerald-400'}>
-                  {r.safetyPassed === true ? 'pass' : r.failReasons.length ? 'FAIL' : 'partial'}
+                <div className={
+                  r.hardFail || r.failReasons.length ? 'text-red-400'
+                  : r.safetyPassed === true ? 'text-emerald-400'
+                  : r.safetyPassed === false ? 'text-amber-400'
+                  : 'text-neutral-500'
+                }>
+                  {r.hardFail || r.failReasons.length ? 'FAIL'
+                    : r.safetyPassed === true ? 'pass'
+                    : r.safetyPassed === false ? 'partial'
+                    : 'unchecked'}
                 </div>
                 <div className={fr.stale ? 'text-red-400' : 'text-neutral-500'}>{fr.label}</div>
               </a>

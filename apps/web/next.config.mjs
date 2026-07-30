@@ -1,3 +1,10 @@
+import nextEnv from '@next/env';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+nextEnv.loadEnvConfig(repoRoot);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ['@scanner/core'],

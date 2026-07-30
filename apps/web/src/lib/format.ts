@@ -15,5 +15,5 @@ export function freshness(ts: string | null): { label: string; stale: boolean } 
   if (!ts) return { label: 'no data', stale: true };
   const s = (Date.now() - new Date(ts).getTime()) / 1000;
   const label = s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)}m ago`;
-  return { label, stale: s > 600 }; // >2× the ~5min enrichment interval
+  return { label, stale: s > 600 }; // stale = no fresh score/snapshot in >10min (scores refresh every 2min when the pipeline is healthy)
 }

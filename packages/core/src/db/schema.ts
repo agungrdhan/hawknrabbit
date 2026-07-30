@@ -81,6 +81,7 @@ export const scoreHistory = pgTable('score_history', {
   completeness: jsonb('completeness').notNull(),
   gates: jsonb('gates').notNull(),
   marketMultiplier: doublePrecision('market_multiplier').notNull(),
+  hardFail: boolean('hard_fail').notNull().default(false),
   configVersion: text('config_version').notNull().references(() => configVersions.version),
 }, (t) => ({
   byTokenTs: index('score_history_token_ts_idx').on(t.tokenCa, t.ts),

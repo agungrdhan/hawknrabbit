@@ -6,5 +6,6 @@ export default defineConfig({
   test: {
     include: ['packages/**/*.integration.test.ts', 'apps/**/*.integration.test.ts'],
     environment: 'node',
+    fileParallelism: false,
   },
 });

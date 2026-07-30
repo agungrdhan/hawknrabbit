@@ -29,6 +29,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const env = getEnv();
   const cas = seedCas();
   if (cas.length === 0) { console.error('Set DISCOVERY_SEED_CAS'); process.exit(1); }
+  const { seedConfig } = await import('@scanner/core');
+  await seedConfig(); // idempotent: guarantees the active v1 config row exists (FK target for score_history)
+  console.log('config v1 ensured');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
 

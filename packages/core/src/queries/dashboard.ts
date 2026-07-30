@@ -9,6 +9,7 @@ export interface DashboardRow {
   snapshotTs: Date | null;
   conviction: number | null; subScores: Record<string, number> | null; availability: unknown | null;
   completeness: unknown | null; gates: unknown | null; scoreTs: Date | null;
+  hardFail: boolean | null;
   safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
 }
 
@@ -20,6 +21,7 @@ const BASE = sql`
     sn.price_usd AS "priceUsd", sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
     sn.ts AS "snapshotTs",
     sc.conviction, sc.sub_scores AS "subScores", sc.availability, sc.completeness, sc.gates, sc.ts AS "scoreTs",
+    sc.hard_fail AS "hardFail",
     sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons", sf.top10_holder_pct AS "top10HolderPct",
     sf.ts AS "safetyTs"
   FROM tokens t

@@ -3,17 +3,16 @@ import { getDb, closeDb } from '../db/client.js';
 import { configVersions } from '../db/schema.js';
 import { getActiveConfig, __resetConfigCache, DEFAULT_V1_CONFIG } from './config.js';
 import { seedConfig } from '../db/seed.js';
-import { eq } from 'drizzle-orm';
 
 describe('getActiveConfig (requires Postgres + migrations)', () => {
   beforeEach(() => __resetConfigCache());
   afterAll(async () => {
-    await getDb().delete(configVersions).where(eq(configVersions.version, 'v1'));
+    await seedConfig(); // restore active v1 for live data
     await closeDb();
   });
 
   it('falls back to DEFAULT_V1_CONFIG when no active row exists', async () => {
-    await getDb().delete(configVersions).where(eq(configVersions.version, 'v1'));
+    await getDb().update(configVersions).set({ active: false });
     __resetConfigCache();
     const cfg = await getActiveConfig();
     expect(cfg.version).toBe('v1');
