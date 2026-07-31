@@ -8,6 +8,20 @@
       "when": 1785382663639,
       "tag": "0000_sudden_sage",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1785392798549,
+      "tag": "0001_absurd_korath",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785410989115,
+      "tag": "0002_crazy_luckman",
+      "breakpoints": true
     }
   ]
 }

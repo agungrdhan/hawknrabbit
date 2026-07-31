@@ -1,0 +1,99 @@
+import { sql } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+
+export interface DashboardRow {
+  ca: string; name: string; symbol: string;
+  pairCreatedAt: Date | null; firstSeenAt: Date; watchlist: boolean;
+  narrativeNote: string | null; narrativeScore: number | null;
+  priceUsd: number | null; mcap: number | null; liquidityUsd: number | null; volume24h: number | null;
+  snapshotTs: Date | null;
+  conviction: number | null; subScores: Record<string, number> | null; availability: unknown | null;
+  completeness: unknown | null; gates: unknown | null; scoreTs: Date | null;
+  hardFail: boolean | null;
+  safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
+}
+
+// Correlated-subquery joins: latest snapshot, latest score, latest safety per token.
+const BASE = sql`
+  SELECT
+    t.ca, t.name, t.symbol, t.pair_created_at AS "pairCreatedAt", t.first_seen_at AS "firstSeenAt",
+    t.watchlist, t.narrative_note AS "narrativeNote", t.narrative_score AS "narrativeScore",
+    sn.price_usd AS "priceUsd", sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
+    sn.ts AS "snapshotTs",
+    sc.conviction, sc.sub_scores AS "subScores", sc.availability, sc.completeness, sc.gates, sc.ts AS "scoreTs",
+    sc.hard_fail AS "hardFail",
+    sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons", sf.top10_holder_pct AS "top10HolderPct",
+    sf.ts AS "safetyTs"
+  FROM tokens t
+  LEFT JOIN LATERAL (
+    SELECT * FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1
+  ) sn ON true
+  LEFT JOIN LATERAL (
+    SELECT * FROM score_history h WHERE h.token_ca = t.ca ORDER BY h.ts DESC LIMIT 1
+  ) sc ON true
+  LEFT JOIN LATERAL (
+    SELECT * FROM safety_checks f WHERE f.token_ca = t.ca ORDER BY f.ts DESC LIMIT 1
+  ) sf ON true
+`;
+
+function mapRow(r: any): DashboardRow {
+  return {
+    ...r,
+    pairCreatedAt: r.pairCreatedAt ? new Date(r.pairCreatedAt) : null,
+    firstSeenAt: new Date(r.firstSeenAt),
+    snapshotTs: r.snapshotTs ? new Date(r.snapshotTs) : null,
+    scoreTs: r.scoreTs ? new Date(r.scoreTs) : null,
+    safetyTs: r.safetyTs ? new Date(r.safetyTs) : null,
+    failReasons: r.failReasons ?? [],
+  };
+}
+
+export async function dashboardRows(): Promise<DashboardRow[]> {
+  const rows = await getDb().execute(sql`${BASE} ORDER BY sc.conviction DESC NULLS LAST`);
+  return (rows as unknown as any[]).map(mapRow);
+}
+
+export async function tokenDetail(ca: string): Promise<DashboardRow | null> {
+  const rows = await getDb().execute(sql`${BASE} WHERE t.ca = ${ca} LIMIT 1`);
+  const arr = rows as unknown as any[];
+  return arr[0] ? mapRow(arr[0]) : null;
+}
+
+export interface ScoringInputRow {
+  ca: string; ageHours: number | null;
+  mcap: number | null; liquidityUsd: number | null; volume24h: number | null;
+  narrativeScore: number | null;
+  lp: string; mint: string; freeze: string; honeypot: string; supplyConcentration: string;
+  top10HolderPct: number | null; safetyPassed: boolean | null; failReasons: string[];
+}
+
+export async function scoringInput(ca: string): Promise<ScoringInputRow | null> {
+  const rows = await getDb().execute(sql`
+    SELECT
+      t.ca,
+      EXTRACT(EPOCH FROM (now() - COALESCE(t.pair_created_at, t.first_seen_at))) / 3600.0 AS "ageHours",
+      sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
+      t.narrative_score AS "narrativeScore",
+      sf.lp_locked_or_burned AS lp, sf.mint_revoked AS mint, sf.freeze_revoked AS freeze,
+      sf.honeypot, sf.supply_concentration AS "supplyConcentration",
+      sf.top10_holder_pct AS "top10HolderPct", sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons"
+    FROM tokens t
+    LEFT JOIN LATERAL (SELECT * FROM token_snapshots s WHERE s.token_ca=t.ca ORDER BY s.ts DESC LIMIT 1) sn ON true
+    LEFT JOIN LATERAL (SELECT * FROM safety_checks f WHERE f.token_ca=t.ca ORDER BY f.ts DESC LIMIT 1) sf ON true
+    WHERE t.ca = ${ca} LIMIT 1
+  `);
+  const r = (rows as unknown as any[])[0];
+  if (!r) return null;
+  return {
+    ...r,
+    ageHours: r.ageHours != null ? Number(r.ageHours) : null,
+    // No safety row yet (scorer runs more often than enrichment): every gate
+    // is 'unknown', never null — score_history.gates must stay a valid GateStatus.
+    lp: r.lp ?? 'unknown',
+    mint: r.mint ?? 'unknown',
+    freeze: r.freeze ?? 'unknown',
+    honeypot: r.honeypot ?? 'unknown',
+    supplyConcentration: r.supplyConcentration ?? 'unknown',
+    failReasons: r.failReasons ?? [],
+  };
+}

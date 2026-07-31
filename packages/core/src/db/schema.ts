@@ -10,6 +10,8 @@ export const tokens = pgTable('tokens', {
   firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
   pairCreatedAt: timestamp('pair_created_at', { withTimezone: true }),
   watchlist: boolean('watchlist').notNull().default(false),
+  narrativeNote: text('narrative_note'),
+  narrativeScore: doublePrecision('narrative_score'),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {
@@ -61,3 +63,26 @@ export const jobState = pgTable('job_state', {
   bucketTokens: doublePrecision('bucket_tokens').notNull().default(0),
   bucketRefilledAt: timestamp('bucket_refilled_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const configVersions = pgTable('config_versions', {
+  version: text('version').primaryKey(),
+  weightsThresholds: jsonb('weights_thresholds').notNull(),
+  active: boolean('active').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const scoreHistory = pgTable('score_history', {
+  id: serial('id').primaryKey(),
+  tokenCa: text('token_ca').notNull().references(() => tokens.ca),
+  ts: timestamp('ts', { withTimezone: true }).notNull(),
+  conviction: doublePrecision('conviction').notNull(),
+  subScores: jsonb('sub_scores').notNull(),
+  availability: jsonb('availability').notNull(),
+  completeness: jsonb('completeness').notNull(),
+  gates: jsonb('gates').notNull(),
+  marketMultiplier: doublePrecision('market_multiplier').notNull(),
+  hardFail: boolean('hard_fail').notNull().default(false),
+  configVersion: text('config_version').notNull().references(() => configVersions.version),
+}, (t) => ({
+  byTokenTs: index('score_history_token_ts_idx').on(t.tokenCa, t.ts),
+}));

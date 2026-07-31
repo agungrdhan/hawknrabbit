@@ -66,3 +66,65 @@ Fixed 3 Important cross-cutting findings (commit dbb1fc6):
   3. ensureTokenExists() (insert onConflictDoNothing) before insertSafety -> enrichment FK-safe standalone.
 6 known Minors all triaged DEFER-TO-M1 (tsconfig dist nesting; raw-SQL any-cast/double-query/passedSafetyList test; rate limiter unwired + clamp test; parseTokenPairs array guard + num() leniency; orchestrator shared try/catch + lastRun drift + tick untested; storeRaw body cast now moot).
 Final state: 12/12 tasks complete, 43/43 unit tests green, tsc -b clean. Ready to merge pending user's DB/Helius integration+live runs.
+
+========================================
+# M1 — Score + Dashboard — Progress Ledger
+Branch: m1-score-dashboard (stacked on m0-pipeline-spike)
+M1 base commit: fe1982e3f18d92443d38eaeb78bce9758d13cb3d
+Plan: docs/superpowers/plans/2026-07-30-m1-score-dashboard.md
+Env: no Docker / no Next-server / no Helius -> integration tests, live app, db:migrate/seed deferred to user.
+Pre-flight scan: clean. Known plan-mandated items to watch (adjudicate, not block): raw-SQL any[] casts in dashboard queries (M0 precedent); config.ts gains DB import in Task 4 (couples pure config to db/client, import-only, acceptable).
+## M1 Tasks
+(not started)
+
+M1 Task 1: complete (commits 38f853f..d8b48a8, review clean)
+  USER-RUN DEFERRED: npm run db:migrate to apply 0001_absurd_korath.sql.
+
+M1 Task 2: complete (commits a9b5680..edb1997, review clean after fix)
+  Fixed (Important): added boundary + invariant coverage over shipped DEFAULT_V1_CONFIG tier/age data (9 config tests). Plan updated.
+  Minor (defer): config version:string not literal-typed; tierScore/ageScore 0-fallthrough unreached by shipped config.
+
+M1 Task 3: complete (commits 5a699f3..1f7a5a0, review clean after fix)
+  Fixed (Important x2): added marketMultiplier>1 (clamp) + <1 tests, partial scanScore (1-2 of 3 components), and zero-value-available-subscore test. 15 score tests. Plan updated. Multiplier math confirmed correct (no engine bug).
+
+M1 Task 4: complete (commits b3e321f..b1d9d91, review clean)
+  Minor (defer to final review): getActiveConfig caches fallback (pins to default if called before seed — matches seed-then-start design); weightsThresholds jsonb untyped (could .$type<ScoringConfig>()); version duplicated in blob.
+  USER-RUN DEFERRED: Task 4 — npm run db:seed (after migrate) + npm run test:integration for config.integration.test.ts.
+
+M1 Task 5: complete (commits f8c761f..777291d, review clean)
+  Minor (defer to final review): LATERAL ORDER BY ts DESC has no id tie-break (codebase convention); mapRow redundantly re-wraps Dates (harmless); any[] cast (plan-mandated, driver-correct).
+  USER-RUN DEFERRED: Task 5 — npm run test:integration for dashboard.integration.test.ts.
+
+M1 Task 6: complete (commits 866b049..562489c, review Needs-fixes -> fixed & verified)
+  Fixed (Important): scoringInput coalesces missing safety row to 'unknown' gates (was persisting nulls into score_history.gates for fresh tokens scored before first enrichment); scorer derives `complete` instead of hardcoding false; added NOSAFETY test. Plan updated.
+  Minor (defer to final review): scorer hand-builds GateResult shape (could share a normalization helper with gates.ts).
+  USER-RUN DEFERRED: live orchestrator run now also writes score_history (after migrate+seed).
+  === PART A (scoring backend) COMPLETE — 69/69 unit tests ===
+
+M1 Task 7: complete (commits e3c1e83..a4c317d, review clean after fixes)
+  Fixed (security): next 15.1.0 -> 15.5.22 (GHSA-f82v-jwr5-mffw middleware auth bypass + advisories cleared).
+  Fixed (Important): middleware fails CLOSED on missing SESSION_SECRET (empty-key HMAC cookie was forgeable — reviewer precomputed it); timing-safe password compare via safeEqual; +2 session tests (6 total). Plan updated.
+  Note: next build fully succeeds in-agent (no DB needed at build time).
+  USER-RUN DEFERRED: set APP_PASSWORD/SESSION_SECRET in .env; live login via npm run dev:web.
+
+M1 Task 8: complete (commits e1cb13e..8615079, review clean after fix)
+  Fixed (Important): narrative POST validates body — score must be number in [0,100] or null (feeds scoring engine), note string|null, watchlist boolean; malformed JSON -> 400. Plan updated.
+  Deviation (accepted): experimental.extensionAlias in next.config.mjs so webpack resolves @scanner/core's NodeNext .js->.ts specifiers (source-only package); reviewer judged it the right minimal fix.
+  Minor (defer to final review): garbage numeric query params (NaN) silently no-op filters (plan-mandated); narrative POST doesn't 404 unknown ca; no try/catch was on req.json (now fixed).
+  USER-RUN DEFERRED: narrative.integration.test.ts + live route checks.
+
+M1 Task 9: complete (commits 6a70f26..005e958, review clean)
+  Minor (defer to final review): dead safetyOnly state (setter never called — simplify or add third toggle); silent fetch failure (no refresh-failed indicator); <a> per row vs next/link; completeness rendered as text not styled badge. All brief-inherited.
+  USER-RUN DEFERRED: live dashboard render/poll check via npm run dev:web.
+
+M1 Task 10: complete (commits 05360dd..4a54087, review clean after fix)
+  Fixed (Important): NarrativeForm surfaces save failures (error state) instead of false 'saved' on 400. Plan updated.
+  Minor (defer to final review): GateChecklist hardcodes <=25% label (config drift risk — could read DEFAULT_GATE_CONFIG.maxTop10HolderPct); page renders gates from score_history while top10 pct from safety_checks (<=2min transient skew, Task 5 query-shape design); notFound() without return (stylistic).
+
+=== ALL 10 M1 TASKS COMPLETE — 75/75 unit tests, both typechecks clean, next build green. Next: final whole-branch review. ===
+
+=== M1 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 611305f) ===
+Fixed (Critical): default dashboard list was structurally empty (safetyPassed never true in M1). Now: score_history.hard_fail persisted (migration 0002), safety tri-state param (notfailed default/all/passed/failed), dashboard select replaces dead safetyOnly state, unchecked shows neutral gray.
+Fixed (Important x5): integration tests serialized + FK-safe config test (restores v1 via seedConfig); apps/web loads repo-root .env via @next/env + .env.example documents APP_PASSWORD/SESSION_SECRET; orchestrator seeds config at startup + root README quickstart; logout 303-redirects to /login; secure cookie only in production (Safari localhost).
+Remaining Minors deferred to M2/polish: availability payload unrendered; GET /api/tokens/[ca] unconsumed; score_history retention; typecheck doesn't chain typecheck:web; zero-volume renders em-dash; GateChecklist hardcoded threshold label; gates-vs-safety skew (~10min, fix via hard_fail-driven UI later).
+Final state: 10/10 M1 tasks + whole-branch fixes. 75/75 unit tests, both typechecks clean, next build green. M1 DoD satisfied pending user's live run.

@@ -24,3 +24,19 @@ export {
 export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
 } from './queries/tokens.js';
+export { configVersions, scoreHistory } from './db/schema.js';
+export {
+  DEFAULT_V1_CONFIG, tierScore, ageScore,
+  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
+} from './scoring/config.js';
+export {
+  computeScore, scanScore, structureScore,
+  type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
+} from './scoring/score.js';
+export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
+export { seedConfig } from './db/seed.js';
+export { insertScore } from './repo/scores.js';
+export {
+  dashboardRows, tokenDetail, scoringInput, type DashboardRow, type ScoringInputRow,
+} from './queries/dashboard.js';
+export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';

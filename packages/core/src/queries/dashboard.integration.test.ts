@@ -1,0 +1,60 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { getDb, closeDb } from '../db/client.js';
+import { tokens, tokenSnapshots, safetyChecks } from '../db/schema.js';
+import { eq } from 'drizzle-orm';
+import { dashboardRows, tokenDetail } from './dashboard.js';
+import { insertScore } from '../repo/scores.js';
+import { seedConfig } from '../db/seed.js';
+import { computeScore } from '../scoring/score.js';
+import { DEFAULT_V1_CONFIG } from '../scoring/config.js';
+
+const ca = 'DASH_CA_1';
+const ts = new Date('2026-07-30T00:00:00Z');
+
+describe('dashboard queries (requires Postgres + migrations)', () => {
+  beforeAll(async () => {
+    await seedConfig();
+    const db = getDb();
+    await db.delete(tokens).where(eq(tokens.ca, ca));
+    await db.insert(tokens).values({ ca, name: 'Dash', symbol: 'DSH' });
+    await db.insert(tokenSnapshots).values({
+      tokenCa: ca, ts, priceUsd: 1, mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000, source: 'dexscreener',
+    });
+    await db.insert(safetyChecks).values({
+      tokenCa: ca, ts, lpLockedOrBurned: 'unknown', mintRevoked: 'pass', freezeRevoked: 'pass',
+      honeypot: 'unknown', supplyConcentration: 'pass', top10HolderPct: 10, passed: false, failReasons: [],
+    });
+    const r = computeScore(
+      { snapshot: { mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000 }, ageHours: 24,
+        gate: { passed: false, complete: false, gates: { lp: 'unknown', mint: 'pass', freeze: 'pass', honeypot: 'unknown', supplyConcentration: 'pass' }, failReasons: [], top10HolderPct: 10 },
+        narrativeScore: null },
+      DEFAULT_V1_CONFIG,
+    );
+    await insertScore(ca, ts, r);
+  });
+
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
+    await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
+    // score_history has FK to tokens; delete via cascade-safe order handled by test DB or manual:
+    await getDb().execute(sql`DELETE FROM score_history WHERE token_ca = ${ca}`);
+    await db.delete(tokens).where(eq(tokens.ca, ca));
+    await closeDb();
+  });
+
+  it('returns a joined row with the latest score + snapshot + safety', async () => {
+    const row = await tokenDetail(ca);
+    expect(row).not.toBeNull();
+    expect(row!.conviction).toBe(90);
+    expect(row!.mcap).toBe(1_000_000);
+    expect(row!.safetyPassed).toBe(false);
+  });
+
+  it('dashboardRows includes the token ordered by conviction', async () => {
+    const rows = (await dashboardRows()).filter((r) => r.ca === ca);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.conviction).toBe(90);
+  });
+});
