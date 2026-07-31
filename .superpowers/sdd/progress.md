@@ -258,3 +258,7 @@ M2.1 Task 1: complete (6a5a9c5..e0347a0, review Needs-fixes -> fixed & live-prov
   Fixed (Important): imageUrl no-wipe guard now integration-tested (34/34 live); txns null semantics exact per plan. Migration 0005 APPLIED live by controller.
 
 M2.1 Task 2: complete (43d707e..da857c9, review clean — zero issues, guards re-verified live)
+
+M2.1 Task 3: complete (2474344..6799353, review clean)
+  Minor (defer): compactNum 999999->"1000.0K" (spec-formula artifact); skeleton rows still 30px vs 44px real rows.
+=== ALL 3 M2.1 TASKS COMPLETE — 157/157 unit, 35/35 integration (live). Whole-branch check = live visual verification (mini-milestone; per-task reviews covered cross-boundary naming). ===
