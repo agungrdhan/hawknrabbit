@@ -72,12 +72,14 @@ export async function walletTokenAggregates(cas: string[]): Promise<Map<string, 
   const out = new Map<string, TokenWalletAgg>();
   if (cas.length === 0) return out;
 
+  const inList = sql.join(cas.map((c) => sql`${c}`), sql`, `);
+
   const rows = await getDb().execute(sql`
     WITH wallet_net AS (
       SELECT token_ca, wallet,
         SUM(CASE WHEN side = 'buy' THEN token_amount ELSE -token_amount END) AS net_amount
       FROM wallet_events
-      WHERE token_ca = ANY(${cas})
+      WHERE token_ca IN (${inList})
       GROUP BY token_ca, wallet
     ),
     holders AS (
@@ -90,7 +92,7 @@ export async function walletTokenAggregates(cas: string[]): Promise<Map<string, 
       SELECT token_ca,
         SUM(CASE WHEN side = 'buy' THEN sol_amount ELSE -sol_amount END) AS inflow
       FROM wallet_events
-      WHERE token_ca = ANY(${cas}) AND ts >= now() - interval '24 hours'
+      WHERE token_ca IN (${inList}) AND ts >= now() - interval '24 hours'
       GROUP BY token_ca
     )
     SELECT

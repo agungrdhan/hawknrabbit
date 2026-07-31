@@ -87,10 +87,11 @@ describe('wallet queries (requires local Postgres + migrations)', () => {
     const undecided = stats.find((s) => s.tokenCa === CA_UNDECIDED);
     expect(undecided).toMatchObject({ buys: 1, sells: 0, realizedSol: -1 });
 
-    // 1 decided token (CA_DECIDED), realized > 0 -> 1 win / 1 decided = 1.0
-    expect(winRate).toBe(1);
-    // Sum across ALL tokens (decided + undecided): 1 + (-1) = 0.
-    expect(realizedTotal).toBeCloseTo(0);
+    // 3 decided tokens (CA_DECIDED +1 win, CA_HOLDERS 0.4-1=-0.6 loss, CA_INFLOW 5-2=+3 win)
+    // -> 2 wins / 3 decided = 2/3.
+    expect(winRate).toBeCloseTo(2 / 3);
+    // Sum across ALL tokens: 1 + (-1) + (-0.6) + 3 + (-1 for CA_BUY_WINDOW buy) = 1.4.
+    expect(realizedTotal).toBeCloseTo(1.4);
   });
 
   it('winRate is null when the wallet has no decided tokens (no sells anywhere)', async () => {
@@ -130,7 +131,7 @@ describe('wallet queries (requires local Postgres + migrations)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.label).toBe('A');
     expect(rows[0]!.source).toBe('manual');
-    expect(rows[0]!.tags).toBeNull();
+    expect(rows[0]!.tags).toEqual([]);
 
     // Upsert again: update label and tags, source should remain unchanged
     await upsertWallet({ address: ITEST_W_UP, label: 'B', tags: ['x'] });
