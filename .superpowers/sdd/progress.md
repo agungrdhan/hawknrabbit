@@ -231,3 +231,6 @@ M2 Task 4: complete (commits 43483ee..7a49377, review clean)
 M2 Task 5: complete (commits d5e28d4..7a704ec, review clean)
   Minor (defer): tokenCa interpolated unescaped into Telegram HTML (base58 assumption unenforced — validate at ingestion boundaries someday); FALLBACK/DEFAULT_ALERT_CONFIG duplicated (Task 6 consolidates); stale npm-script comments in job entrypoints.
   Note: implementer proactively ran live integration suite (28/28, incl. new alert query cases).
+
+M2 Task 6: complete (commits 06fb59f..3c632d3, review clean — zero issues)
+  Config v2 SEEDED to live DB (v1 demoted inactive); integration 29/29 live. Onchain sub-score activates for scored tokens with tracked-wallet activity once orchestrator restarts on new code.
