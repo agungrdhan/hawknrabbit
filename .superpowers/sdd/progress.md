@@ -166,3 +166,39 @@ Fixed (Minor x3): Bubblemaps open-in fallback link; CopyCA try/catch + failed st
 Deferred Minors (M2/polish): header label duplication in dead column defs; list-payload projection; toggleSort desc-first on string col; countTokens each poll; limit=1000 unreachable from UI.
 Final: 5/5 tasks + whole-branch fixes. 88/88 unit tests, both typechecks, build green.
 M2 BACKLOG ITEMS FROM M1.5: SQL filter-pushdown ahead of LIMIT; filtered-count endpoint.
+
+========================================
+# M1.6 — Discovery Breadth — Progress Ledger
+Branch: m1.6-discovery-breadth (stacked on m1.5-web-polish)
+Base: a4e376234721e86d15fd4d30f07b4e20ccc53e55
+Plan: docs/superpowers/plans/2026-07-30-m1.6-discovery-breadth.md
+Env note: local Homebrew Postgres NOW EXISTS (5432) + orchestrator may be running in background (task br7h75y8s) + dev server on :3000. Agents must NOT stop those or run the orchestrator themselves.
+## M1.6 Tasks
+(not started)
+
+M1.6 Task 1: complete (commits c458491..b40b4c6, review clean)
+  Minor (defer): parseTokenPairs/Multi share ~14 duplicated normalization lines (extract helper later); fetchBatch([]) produces trailing-slash URL (degrades safely to err/empty).
+  Note: implementer claimed files "pre-existed" (confusion); controller verified commit contents independently — correct.
+  Milestone context: HELIUS_API_KEY now live — enrichment producing real gates (4/5 seed majors hard-fail on concentration, correctly).
+
+M1.6 Task 2: complete (commits 392597b..c07e183, review clean — zero issues)
+  Migration 0003 APPLIED to live DB by controller (discovery_source column live).
+  USER/CONTROLLER-RUN: provenance integration test runnable now (npm run test:integration).
+
+M1.6 Task 3: complete (commits 13f13ab..c51b06e, review clean)
+  Minor (defer to final review): discovery test doesn't falsify just-intaken exclusion (mocked active set never overlaps); orchestrator tick() wiring untestable/untested (entrypoint-nested, predates); justTaken naming; dead ?? 'seed' fallback.
+  NOTE: running background orchestrator still executes OLD code — restart after M1.6 completes.
+
+M1.6 Task 4: complete (commits 1d8ffb7..193fe50, review Needs-fixes -> fixed)
+  Fixed (Important x2): setFetching(false) guarded by owning-controller identity (no flicker on abort); refresh wrapped in useCallback (referentially stable). Plan updated.
+  Minor (defer): FilterBar wrap-earlier squeeze in flex row.
+
+=== ALL 4 M1.6 TASKS COMPLETE — 95/95 tests. Next: whole-branch review, live restart, PR. ===
+
+=== M1.6 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 30ccbfc) ===
+Fixed (Critical): orchestrator tick re-entrancy guard (jobs outlast 5s ticks under firehose).
+Fixed (Important x5): parseTokenPairsMulti filters to requested CAs (falsified-provenance/cap-bypass insert bug); per-source feed caps 15/15 (boosts no longer starved); enrichmentTargets(40) staleness-first (Helius quota bounded); pumpfun cap 20->5 + activeRefreshSet stalest-first rotation; dashboardRows scoped to active universe + raw TTL 48h + no batch raw bodies.
+Fixed (Minors): wSOL/USDC pumpfun denylist; ensureTokenExists 'unknown' provenance; empty-state text.
+LIVE VERIFICATION (controller): firehose running — 1 discovery line/90s (guard holds), intake 1-2/cycle, refresh ~40/cycle, scoring 50/cycle (40 gated), enrichment 39/10min; provenance profile 76/pumpfun 24/boost 22/seed 5; no falsely-intaken majors; raw_responses 23MB; dashboard live with 322 tracked, momentum/pills/refresh-button all working in browser.
+Deferred to M2 backlog (reviewer-sized): score_history+token_snapshots retention (~110k/190k rows/day at firehose scale); SQL filter pushdown (now necessity); "newest first" dashboard view; token-bucket wiring; constant errors:5/cycle in discovery = profiled tokens without pools yet (benign, retried; consider negative-cache).
+Final: 4/4 tasks + fix wave. 98/98 tests, typechecks, build green.

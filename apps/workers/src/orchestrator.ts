@@ -1,5 +1,6 @@
 import {
-  DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses,
+  DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses, activeRefreshSet,
+  enrichmentTargets,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
@@ -28,7 +29,7 @@ const PRUNE_INTERVAL_MS = 3_600_000;    // 1h
 if (import.meta.url === `file://${process.argv[1]}`) {
   const env = getEnv();
   const cas = seedCas();
-  if (cas.length === 0) { console.error('Set DISCOVERY_SEED_CAS'); process.exit(1); }
+  if (cas.length === 0) console.warn('DISCOVERY_SEED_CAS not set — relying on feed discovery only');
   const { seedConfig } = await import('@scanner/core');
   await seedConfig(); // idempotent: guarantees the active v1 config row exists (FK target for score_history)
   console.log('config v1 ensured');
@@ -42,23 +43,30 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
   console.log(`orchestrator started; ${cas.length} seed CAs`);
   // Simple interval loop. Under PM2 in prod this becomes the single long-lived process.
-  setInterval(() => { void tick(); }, 5_000);
+  let running = false;
+  setInterval(() => {
+    if (running) return; // jobs can outlast a 5s tick — never overlap runs
+    running = true;
+    void tick().finally(() => { running = false; });
+  }, 5_000);
 
   async function tick(): Promise<void> {
     const now = new Date();
     try {
       if (dueNow(nextDiscovery, now)) {
-        const r = await runDiscoveryOnce(cas, dex);
+        const r = await runDiscoveryOnce({ seedCas: cas, dex, helius });
         console.log(new Date().toISOString(), 'discovery', r);
         nextDiscovery = computeNextRun(now, DISCOVERY_INTERVAL_MS, now);
       }
       if (helius.enabled && dueNow(nextEnrichment, now)) {
-        const r = await runEnrichmentOnce(cas, helius);
+        const targets = await enrichmentTargets(40);
+        const r = await runEnrichmentOnce(targets, helius);
         console.log(new Date().toISOString(), 'enrichment', r);
         nextEnrichment = computeNextRun(now, ENRICHMENT_INTERVAL_MS, now);
       }
       if (dueNow(nextScoring, now)) {
-        const r = await runScoringOnce(cas);
+        const activeCas = await activeRefreshSet(150);
+        const r = await runScoringOnce(activeCas);
         console.log(new Date().toISOString(), 'scoring', r);
         nextScoring = computeNextRun(now, SCORING_INTERVAL_MS, now);
       }

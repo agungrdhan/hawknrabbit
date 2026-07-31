@@ -109,4 +109,38 @@ export class HeliusAdapter implements Source<string, HeliusResult> {
       return err(`helius fetch failed: ${(e as Error).message}`);
     }
   }
+
+  async fetchPumpFunLaunches(): Promise<Result<{ mints: string[]; raw: unknown }>> {
+    if (!this.enabled) return err('helius disabled: no api key');
+    try {
+      const url = `https://api.helius.xyz/v0/addresses/${PUMPFUN_PROGRAM}/transactions?api-key=${this.apiKey}&type=CREATE`;
+      const res = await globalThis.fetch(url);
+      if (!res.ok) return err(`helius pumpfun HTTP ${res.status}`);
+      const body = await res.json();
+      return ok({ mints: parsePumpFunCreates(body), raw: body }, new Date());
+    } catch (e) {
+      return err(`helius pumpfun fetch failed: ${(e as Error).message}`);
+    }
+  }
+}
+
+export const PUMPFUN_PROGRAM = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P';
+
+interface EnhancedTx { type?: string; tokenTransfers?: { mint?: string }[] }
+
+const PUMPFUN_MINT_DENYLIST = new Set([
+  'So11111111111111111111111111111111111111112', // wSOL
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+]);
+
+/** Pure: mint addresses from Helius enhanced CREATE transactions. Deduped. */
+export function parsePumpFunCreates(txs: unknown): string[] {
+  if (!Array.isArray(txs)) return [];
+  const out: string[] = [];
+  for (const tx of txs as EnhancedTx[]) {
+    if (tx?.type !== 'CREATE') continue;
+    const mint = tx.tokenTransfers?.[0]?.mint;
+    if (mint && !PUMPFUN_MINT_DENYLIST.has(mint) && !out.includes(mint)) out.push(mint);
+  }
+  return out;
 }

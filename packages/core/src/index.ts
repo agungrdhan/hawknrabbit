@@ -14,9 +14,11 @@ export {
 } from './ratelimit/bucket.js';
 export {
   DexScreenerAdapter, parseTokenPairs, DEXSCREENER_TOKENS_URL,
+  parseTokenFeed, parseTokenPairsMulti, DEXSCREENER_PROFILES_URL, DEXSCREENER_BOOSTS_URL,
 } from './adapters/dexscreener.js';
 export {
   HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply,
+  parsePumpFunCreates, PUMPFUN_PROGRAM,
 } from './adapters/helius.js';
 export {
   upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, ensureTokenExists,
@@ -37,6 +39,8 @@ export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
 export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
 export {
-  dashboardRows, tokenDetail, scoringInput, countTokens, type DashboardRow, type ScoringInputRow,
+  dashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
+  enrichmentTargets,
+  type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';

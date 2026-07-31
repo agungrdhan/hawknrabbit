@@ -4,7 +4,7 @@ import { tokens, tokenSnapshots, safetyChecks, rawResponses } from '../db/schema
 import type { DiscoveredToken, TokenMetrics } from '../types/domain.js';
 import type { GateResult } from '../scoring/gates.js';
 
-export async function upsertToken(t: DiscoveredToken): Promise<void> {
+export async function upsertToken(t: DiscoveredToken, source = 'seed'): Promise<void> {
   const db = getDb();
   await db
     .insert(tokens)
@@ -13,9 +13,11 @@ export async function upsertToken(t: DiscoveredToken): Promise<void> {
       name: t.name,
       symbol: t.symbol,
       pairCreatedAt: t.pairCreatedAt,
+      discoverySource: source,
     })
     .onConflictDoUpdate({
       target: tokens.ca,
+      // first-touch provenance: discoverySource is intentionally absent here
       set: { name: t.name, symbol: t.symbol, pairCreatedAt: t.pairCreatedAt },
     });
 }
@@ -65,10 +67,10 @@ export async function storeRaw(
 
 /** Ensure a bare token identity row exists (FK target) without overwriting existing data. */
 export async function ensureTokenExists(ca: string): Promise<void> {
-  await getDb().insert(tokens).values({ ca }).onConflictDoNothing();
+  await getDb().insert(tokens).values({ ca, discoverySource: 'unknown' }).onConflictDoNothing();
 }
 
-/** Delete raw_responses older than 7 days (TTL enforcement). */
+/** Delete raw_responses older than 48 hours (TTL enforcement). */
 export async function pruneRawResponses(): Promise<void> {
-  await getDb().execute(sql`DELETE FROM raw_responses WHERE ts < now() - interval '7 days'`);
+  await getDb().execute(sql`DELETE FROM raw_responses WHERE ts < now() - interval '48 hours'`);
 }

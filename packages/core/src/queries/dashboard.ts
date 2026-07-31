@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { sql, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
+import { tokens } from '../db/schema.js';
 
 export interface DashboardRow {
   ca: string; name: string; symbol: string;
@@ -59,7 +60,11 @@ function mapRow(r: any): DashboardRow {
 export async function dashboardRows(limit = 200): Promise<DashboardRow[]> {
   const n = Math.max(1, Math.min(1000, Math.floor(limit)));
   const rows = await getDb().execute(
-    sql`${BASE} ORDER BY sc.conviction DESC NULLS LAST LIMIT ${n}`,
+    sql`${BASE}
+      WHERE t.watchlist = true
+         OR EXISTS (SELECT 1 FROM token_snapshots sx
+                    WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours')
+      ORDER BY sc.conviction DESC NULLS LAST LIMIT ${n}`,
   );
   return (rows as unknown as any[]).map(mapRow);
 }
@@ -112,4 +117,43 @@ export async function scoringInput(ca: string): Promise<ScoringInputRow | null> 
     supplyConcentration: r.supplyConcentration ?? 'unknown',
     failReasons: r.failReasons ?? [],
   };
+}
+
+/** Bounded set of CAs worth refreshing/scoring: watchlisted or snapshotted in the last 48h. */
+export async function activeRefreshSet(cap = 150): Promise<string[]> {
+  const n = Math.max(1, Math.min(1000, Math.floor(cap)));
+  const rows = await getDb().execute(sql`
+    SELECT t.ca FROM tokens t
+    WHERE t.watchlist = true
+       OR EXISTS (SELECT 1 FROM token_snapshots s
+                  WHERE s.token_ca = t.ca AND s.ts > now() - interval '48 hours')
+    ORDER BY t.watchlist DESC,
+      (SELECT max(s2.ts) FROM token_snapshots s2 WHERE s2.token_ca = t.ca) ASC NULLS FIRST
+    LIMIT ${n}
+  `);
+  return (rows as unknown as any[]).map((r) => r.ca as string);
+}
+
+/** Enrichment targets: active-universe tokens with NO safety row first, then stalest safety, capped. */
+export async function enrichmentTargets(cap = 40): Promise<string[]> {
+  const n = Math.max(1, Math.min(500, Math.floor(cap)));
+  const rows = await getDb().execute(sql`
+    SELECT t.ca,
+      (SELECT max(f.ts) FROM safety_checks f WHERE f.token_ca = t.ca) AS last_safety
+    FROM tokens t
+    WHERE t.watchlist = true
+       OR EXISTS (SELECT 1 FROM token_snapshots s
+                  WHERE s.token_ca = t.ca AND s.ts > now() - interval '48 hours')
+    ORDER BY (SELECT max(f.ts) FROM safety_checks f WHERE f.token_ca = t.ca) ASC NULLS FIRST
+    LIMIT ${n}
+  `);
+  return (rows as unknown as any[]).map((r) => r.ca as string);
+}
+
+/** Subset of the given CAs that do NOT yet exist in tokens (intake dedupe). */
+export async function filterUnknownCas(cas: string[]): Promise<string[]> {
+  if (cas.length === 0) return [];
+  const known = await getDb().select({ ca: tokens.ca }).from(tokens).where(inArray(tokens.ca, cas));
+  const knownSet = new Set(known.map((r) => r.ca));
+  return cas.filter((ca) => !knownSet.has(ca));
 }
