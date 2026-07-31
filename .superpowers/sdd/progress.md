@@ -202,3 +202,12 @@ Fixed (Minors): wSOL/USDC pumpfun denylist; ensureTokenExists 'unknown' provenan
 LIVE VERIFICATION (controller): firehose running — 1 discovery line/90s (guard holds), intake 1-2/cycle, refresh ~40/cycle, scoring 50/cycle (40 gated), enrichment 39/10min; provenance profile 76/pumpfun 24/boost 22/seed 5; no falsely-intaken majors; raw_responses 23MB; dashboard live with 322 tracked, momentum/pills/refresh-button all working in browser.
 Deferred to M2 backlog (reviewer-sized): score_history+token_snapshots retention (~110k/190k rows/day at firehose scale); SQL filter pushdown (now necessity); "newest first" dashboard view; token-bucket wiring; constant errors:5/cycle in discovery = profiled tokens without pools yet (benign, retried; consider negative-cache).
 Final: 4/4 tasks + fix wave. 98/98 tests, typechecks, build green.
+
+========================================
+# M2 — Wallets, Alerts, Telegram — Progress Ledger
+Branch: m2-wallets-alerts (off merged main)
+Base: 1c285d4bee09e02e9e757d1077730f71ecf09b9e
+Plan: docs/superpowers/plans/2026-07-31-m2-wallets-alerts.md
+Env: live Postgres(5432) + firehose orchestrator + dev server RUNNING — agents must not stop them, not run jobs, not apply migrations (controller does). HELIUS key set; TELEGRAM vars NOT set yet (user creates bot — alerter dormant until then).
+## M2 Tasks
+(not started)
