@@ -242,3 +242,9 @@ M2 Task 8: complete (commits 11d8571..1570d44, review clean)
   Minor (defer): ageLabel(x,x) dead second arg in 3 spots; tag chips keyed by string (dup-tag console warning); one-off handlers lack unmount guards (codebase convention).
 
 === ALL 8 M2 TASKS COMPLETE — 145/145 unit, 29/29 integration (live), typechecks, build green. Next: whole-branch review, live restart, PR. ===
+
+=== M2 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 973a9ff + 1 cosmetic followup) ===
+Fixed (Important x7): ingester bounded 15/cycle w/ rotation; momentum guard (hard_fail both endpoints + availability equality — reviewer measured 6/15 pending candidates were artifacts); telegram startup log; smart-money netSol sign flipped to net-bought; harvest relabeled "recent traders" + empty/failure states; PnL "(30d)" labels + docstrings; minors bundle (storeRaw skip-empty, PATCH/DELETE address validation, unacked-alert 90d prune, APP_BASE_URL README, active-only aggregates).
+LIVE RESTART VERIFIED (reviewer's predictions exact): first alerter tick fired 9 (predicted ~9 post-fix), delivered 0 (dormant OK), second tick 0 (dedup holds); telegram dormant log present; config v1/v2 ensured; wallet-ingest zeros; scoring 150/cycle. Alerts page + nav badge live in browser (9 momentum alerts w/ ack). Cosmetic: rounded momentum delta.
+DoD REMAINING: user's BotFather setup (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID [+APP_BASE_URL for phone deep links]) + tracked wallets added -> first convergence alert on phone.
+Final: 8/8 tasks + fix wave. 147/147 unit, 33/33 integration (live), typechecks, build green.
