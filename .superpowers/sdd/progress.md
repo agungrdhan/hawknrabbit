@@ -234,3 +234,6 @@ M2 Task 5: complete (commits d5e28d4..7a704ec, review clean)
 
 M2 Task 6: complete (commits 06fb59f..3c632d3, review clean — zero issues)
   Config v2 SEEDED to live DB (v1 demoted inactive); integration 29/29 live. Onchain sub-score activates for scored tokens with tracked-wallet activity once orchestrator restarts on new code.
+
+M2 Task 7: complete (commits 9a1799e..bbc5e9c, review Needs-fixes -> fixed)
+  Fixed (Important): wallet POST passes only supplied fields + optional validated source ('manual'|'harvest') — no clobber of source/label/tags on repeat POST; enables Task 8 harvest attribution.
