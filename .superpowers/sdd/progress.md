@@ -248,3 +248,8 @@ Fixed (Important x7): ingester bounded 15/cycle w/ rotation; momentum guard (har
 LIVE RESTART VERIFIED (reviewer's predictions exact): first alerter tick fired 9 (predicted ~9 post-fix), delivered 0 (dormant OK), second tick 0 (dedup holds); telegram dormant log present; config v1/v2 ensured; wallet-ingest zeros; scoring 150/cycle. Alerts page + nav badge live in browser (9 momentum alerts w/ ack). Cosmetic: rounded momentum delta.
 DoD REMAINING: user's BotFather setup (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID [+APP_BASE_URL for phone deep links]) + tracked wallets added -> first convergence alert on phone.
 Final: 8/8 tasks + fix wave. 147/147 unit, 33/33 integration (live), typechecks, build green.
+
+========================================
+# M2.1 — Row Enrichment — Ledger
+Branch: m2.1-row-enrichment; Base: 09f719fb2fcc79ea0f9b14584b3a3faeba91a847
+Env: live Postgres + M2 orchestrator + dev server RUNNING — agents don't touch; controller migrates/restarts.
