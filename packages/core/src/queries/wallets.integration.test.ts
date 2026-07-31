@@ -3,6 +3,13 @@ import { eq, inArray } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
 import { wallets, walletEvents } from '../db/schema.js';
 import { walletStats, walletTokenAggregates, recentBuyEvents } from './wallets.js';
+import {
+  upsertWallet,
+  insertWalletEvents,
+  setWalletActive,
+  deleteWallet,
+  listWallets,
+} from '../repo/wallets.js';
 
 const WALLET_ACTIVE = 'WQ_WALLET_ACTIVE';
 const WALLET_INACTIVE = 'WQ_WALLET_INACTIVE';
@@ -13,6 +20,12 @@ const CA_UNDECIDED = 'WQ_CA_UNDECIDED'; // buy only -> not decided
 const CA_HOLDERS = 'WQ_CA_HOLDERS';
 const CA_INFLOW = 'WQ_CA_INFLOW';
 const CA_BUY_WINDOW = 'WQ_CA_BUY_WINDOW';
+
+// Repo function test keys
+const ITEST_W_UP = 'ITEST_W_UP';
+const ITEST_W_DEDUPE = 'ITEST_W_DEDUPE';
+const ITEST_W_ACTIVE = 'ITEST_W_ACTIVE';
+const ITEST_W_DELETE = 'ITEST_W_DELETE';
 
 const now = new Date();
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
@@ -58,7 +71,8 @@ describe('wallet queries (requires local Postgres + migrations)', () => {
 
   afterAll(async () => {
     const db = getDb();
-    const addrs = [WALLET_ACTIVE, WALLET_INACTIVE, WALLET_NO_SELLS];
+    const addrs = [WALLET_ACTIVE, WALLET_INACTIVE, WALLET_NO_SELLS, ITEST_W_UP, ITEST_W_DEDUPE, ITEST_W_ACTIVE, ITEST_W_DELETE];
+    // Delete events first to satisfy FK constraint, then wallets
     await db.delete(walletEvents).where(inArray(walletEvents.wallet, addrs));
     await db.delete(wallets).where(inArray(wallets.address, addrs));
     await closeDb();
@@ -105,5 +119,129 @@ describe('wallet queries (requires local Postgres + migrations)', () => {
     const events = (await recentBuyEvents(6)).filter((e) => e.tokenCa === CA_BUY_WINDOW);
     expect(events).toHaveLength(1);
     expect(events[0]!.wallet).toBe(WALLET_ACTIVE);
+  });
+
+  it('upsertWallet: insert then update, partial field override', async () => {
+    const db = getDb();
+
+    // Insert initial wallet
+    await upsertWallet({ address: ITEST_W_UP, label: 'A', source: 'manual' });
+    let rows = await db.select().from(wallets).where(eq(wallets.address, ITEST_W_UP));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.label).toBe('A');
+    expect(rows[0]!.source).toBe('manual');
+    expect(rows[0]!.tags).toBeNull();
+
+    // Upsert again: update label and tags, source should remain unchanged
+    await upsertWallet({ address: ITEST_W_UP, label: 'B', tags: ['x'] });
+    rows = await db.select().from(wallets).where(eq(wallets.address, ITEST_W_UP));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.label).toBe('B');
+    expect(rows[0]!.tags).toEqual(['x']);
+    expect(rows[0]!.source).toBe('manual'); // unchanged because not in upsert call
+  });
+
+  it('insertWalletEvents: dedupe on txSig', async () => {
+    const db = getDb();
+
+    // Insert the wallet first
+    await upsertWallet({ address: ITEST_W_DEDUPE, label: 'dedupe-test', source: 'test' });
+
+    // Insert 2 events with unique txSigs
+    const events1 = [
+      {
+        wallet: ITEST_W_DEDUPE,
+        tokenCa: 'ITEST_CA_1',
+        ts: new Date(),
+        side: 'buy' as const,
+        solAmount: 1,
+        tokenAmount: 100,
+        txSig: 'ITEST_SIG_1',
+      },
+      {
+        wallet: ITEST_W_DEDUPE,
+        tokenCa: 'ITEST_CA_2',
+        ts: new Date(),
+        side: 'sell' as const,
+        solAmount: 2,
+        tokenAmount: 50,
+        txSig: 'ITEST_SIG_2',
+      },
+    ];
+    const inserted1 = await insertWalletEvents(events1);
+    expect(inserted1).toBe(2);
+
+    // Re-insert the same 2 events: should return 0 (all deduplicated)
+    const inserted2 = await insertWalletEvents(events1);
+    expect(inserted2).toBe(0);
+
+    // Verify total event count for this wallet is still 2
+    const eventRows = await db.select().from(walletEvents).where(eq(walletEvents.wallet, ITEST_W_DEDUPE));
+    expect(eventRows).toHaveLength(2);
+  });
+
+  it('setWalletActive: toggles wallet active status', async () => {
+    const db = getDb();
+
+    // Insert wallet with active=true (default)
+    await upsertWallet({ address: ITEST_W_ACTIVE, label: 'active-test', source: 'test' });
+    let rows = await db.select().from(wallets).where(eq(wallets.address, ITEST_W_ACTIVE));
+    expect(rows[0]!.active).toBe(true);
+
+    // Set active to false
+    await setWalletActive(ITEST_W_ACTIVE, false);
+    rows = await db.select().from(wallets).where(eq(wallets.address, ITEST_W_ACTIVE));
+    expect(rows[0]!.active).toBe(false);
+
+    // Verify listWallets also reflects the change
+    const allWallets = await listWallets();
+    const found = allWallets.find((w) => w.address === ITEST_W_ACTIVE);
+    expect(found).toBeDefined();
+    expect(found!.active).toBe(false);
+  });
+
+  it('deleteWallet: removes wallet and its events (FK-safe order)', async () => {
+    const db = getDb();
+
+    // Insert wallet
+    await upsertWallet({ address: ITEST_W_DELETE, label: 'delete-test', source: 'test' });
+
+    // Insert 2 events for this wallet
+    const events = [
+      {
+        wallet: ITEST_W_DELETE,
+        tokenCa: 'ITEST_CA_3',
+        ts: new Date(),
+        side: 'buy' as const,
+        solAmount: 1,
+        tokenAmount: 100,
+        txSig: 'ITEST_SIG_3',
+      },
+      {
+        wallet: ITEST_W_DELETE,
+        tokenCa: 'ITEST_CA_4',
+        ts: new Date(),
+        side: 'sell' as const,
+        solAmount: 2,
+        tokenAmount: 50,
+        txSig: 'ITEST_SIG_4',
+      },
+    ];
+    await insertWalletEvents(events);
+
+    // Verify events exist
+    let eventRows = await db.select().from(walletEvents).where(eq(walletEvents.wallet, ITEST_W_DELETE));
+    expect(eventRows).toHaveLength(2);
+
+    // Delete the wallet (should also delete events)
+    await deleteWallet(ITEST_W_DELETE);
+
+    // Verify wallet is gone
+    let walletRows = await db.select().from(wallets).where(eq(wallets.address, ITEST_W_DELETE));
+    expect(walletRows).toHaveLength(0);
+
+    // Verify events are gone
+    eventRows = await db.select().from(walletEvents).where(eq(walletEvents.wallet, ITEST_W_DELETE));
+    expect(eventRows).toHaveLength(0);
   });
 });
