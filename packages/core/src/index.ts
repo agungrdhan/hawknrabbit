@@ -21,12 +21,13 @@ export {
   parsePumpFunCreates, PUMPFUN_PROGRAM,
 } from './adapters/helius.js';
 export {
-  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, ensureTokenExists,
+  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows,
+  ensureTokenExists,
 } from './repo/snapshots.js';
 export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
 } from './queries/tokens.js';
-export { configVersions, scoreHistory } from './db/schema.js';
+export { configVersions, scoreHistory, wallets, walletEvents, alerts } from './db/schema.js';
 export {
   DEFAULT_V1_CONFIG, tierScore, ageScore,
   type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,

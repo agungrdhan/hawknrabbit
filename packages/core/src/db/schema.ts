@@ -1,6 +1,6 @@
 import {
   pgTable, text, timestamp, doublePrecision, integer, boolean,
-  jsonb, serial, index,
+  jsonb, serial, index, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 export const tokens = pgTable('tokens', {
@@ -86,4 +86,42 @@ export const scoreHistory = pgTable('score_history', {
   configVersion: text('config_version').notNull().references(() => configVersions.version),
 }, (t) => ({
   byTokenTs: index('score_history_token_ts_idx').on(t.tokenCa, t.ts),
+}));
+
+export const wallets = pgTable('wallets', {
+  address: text('address').primaryKey(),
+  label: text('label').notNull().default(''),
+  source: text('source').notNull().default('manual'),
+  tags: jsonb('tags').$type<string[]>().notNull().default([]),
+  active: boolean('active').notNull().default(true),
+  lastProcessedSig: text('last_processed_sig'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const walletEvents = pgTable('wallet_events', {
+  id: serial('id').primaryKey(),
+  wallet: text('wallet').notNull().references(() => wallets.address),
+  tokenCa: text('token_ca').notNull(),
+  ts: timestamp('ts', { withTimezone: true }).notNull(),
+  side: text('side').notNull(), // 'buy' | 'sell'
+  solAmount: doublePrecision('sol_amount').notNull(),
+  tokenAmount: doublePrecision('token_amount').notNull(),
+  txSig: text('tx_sig').notNull(),
+}, (t) => ({
+  bySig: uniqueIndex('wallet_events_sig_idx').on(t.txSig),
+  byToken: index('wallet_events_token_ts_idx').on(t.tokenCa, t.ts),
+  byWallet: index('wallet_events_wallet_ts_idx').on(t.wallet, t.ts),
+}));
+
+export const alerts = pgTable('alerts', {
+  id: serial('id').primaryKey(),
+  type: text('type').notNull(), // 'convergence' | 'momentum' | 'safety_break'
+  tokenCa: text('token_ca').notNull(),
+  ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
+  payload: jsonb('payload').notNull(),
+  acknowledged: boolean('acknowledged').notNull().default(false),
+  dedupKey: text('dedup_key').notNull(),
+}, (t) => ({
+  byDedup: uniqueIndex('alerts_dedup_idx').on(t.dedupKey),
+  byTs: index('alerts_ts_idx').on(t.ts),
 }));

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks } from '../db/schema.js';
+import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { upsertToken, insertSnapshot, insertSafety } from './snapshots.js';
 import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
@@ -8,6 +8,7 @@ import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
 const ca = 'INTEG_CA_1';
 const ca2 = 'INTEG_CA_2';
 const now = new Date('2026-07-30T00:00:00Z');
+const walletAddr = 'INTEG_WALLET_1';
 
 describe('snapshots repo (requires local Postgres + migrations)', () => {
   afterAll(async () => {
@@ -16,6 +17,8 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca2));
+    await db.delete(walletEvents).where(eq(walletEvents.wallet, walletAddr));
+    await db.delete(wallets).where(eq(wallets.address, walletAddr));
     await closeDb();
   });
 
@@ -55,5 +58,29 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     const rows = await getDb().select().from(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
     expect(rows[0]?.passed).toBe(false);
     expect(rows[0]?.mintRevoked).toBe('fail');
+  });
+
+  it('inserts a wallet and a wallet event, with tx_sig conflicts idempotent', async () => {
+    const db = getDb();
+    await db.insert(wallets).values({ address: walletAddr, label: 'test', source: 'manual' });
+
+    const event = {
+      wallet: walletAddr,
+      tokenCa: ca,
+      ts: now,
+      side: 'buy' as const,
+      solAmount: 1.5,
+      tokenAmount: 1000,
+      txSig: 'INTEG_TX_SIG_1',
+    };
+
+    await db.insert(walletEvents).values(event).onConflictDoNothing({ target: walletEvents.txSig });
+    await db.insert(walletEvents).values(event).onConflictDoNothing({ target: walletEvents.txSig });
+
+    const rows = await getDb()
+      .select()
+      .from(walletEvents)
+      .where(eq(walletEvents.txSig, 'INTEG_TX_SIG_1'));
+    expect(rows).toHaveLength(1);
   });
 });
