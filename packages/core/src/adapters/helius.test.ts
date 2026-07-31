@@ -112,7 +112,8 @@ describe('parsePumpFunCreates', () => {
 
 describe('parseWalletSwaps', () => {
   it('extracts buy (SOL in -> token out) and sell (token in -> SOL out)', () => {
-    const s = parseWalletSwaps(wtxs, 'WALLET_A');
+    const all = parseWalletSwaps(wtxs, 'WALLET_A');
+    const s = all.filter((x) => x.txSig === 'swap1' || x.txSig === 'swap2');
     expect(s).toHaveLength(2);
     expect(s[0]).toMatchObject({ side: 'buy', tokenCa: 'MEME_1', solAmount: 2, tokenAmount: 150000, txSig: 'swap1' });
     expect(s[1]).toMatchObject({ side: 'sell', tokenCa: 'MEME_1', solAmount: 3.5, txSig: 'swap2' });
@@ -121,5 +122,11 @@ describe('parseWalletSwaps', () => {
   it('skips non-swaps and swaps without a SOL leg; malformed -> []', () => {
     expect(parseWalletSwaps(null, 'W')).toEqual([]);
     expect(parseWalletSwaps(wtxs, 'WALLET_A').some((s) => s.txSig === 'xfer1' || s.txSig === 'swap3')).toBe(false);
+  });
+  it('attributes the wallet-owned leg on router txs and skips txs whose legs all belong to others', () => {
+    const s = parseWalletSwaps(wtxs, 'WALLET_A');
+    const swap4 = s.find((x) => x.txSig === 'swap4');
+    expect(swap4).toMatchObject({ tokenCa: 'MEME_2', tokenAmount: 9, side: 'buy' });
+    expect(s.some((x) => x.txSig === 'swap5')).toBe(false);
   });
 });

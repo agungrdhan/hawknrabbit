@@ -171,11 +171,16 @@ export interface WalletSwap {
 
 const LAMPORTS = 1_000_000_000;
 
+interface SwapLeg {
+  userAccount?: string;
+  mint?: string;
+  rawTokenAmount?: { tokenAmount?: string; decimals?: number };
+}
 interface SwapEvent {
   nativeInput?: { amount?: string } | null;
   nativeOutput?: { amount?: string } | null;
-  tokenInputs?: { mint?: string; rawTokenAmount?: { tokenAmount?: string; decimals?: number } }[];
-  tokenOutputs?: { mint?: string; rawTokenAmount?: { tokenAmount?: string; decimals?: number } }[];
+  tokenInputs?: SwapLeg[];
+  tokenOutputs?: SwapLeg[];
 }
 interface WalletTx { type?: string; signature?: string; timestamp?: number; events?: { swap?: SwapEvent } }
 
@@ -197,14 +202,20 @@ export function parseWalletSwaps(txs: unknown, wallet: string): WalletSwap[] {
     const solIn = sw.nativeInput?.amount ? Number(sw.nativeInput.amount) / LAMPORTS : 0;
     const solOut = sw.nativeOutput?.amount ? Number(sw.nativeOutput.amount) / LAMPORTS : 0;
     const ts = new Date(tx.timestamp * 1000);
+    // Prefer the leg that belongs to THIS wallet (router/aggregator txs can carry
+    // other parties' legs); fall back to [0] only when no userAccount fields exist.
+    const pick = (legs?: SwapLeg[]) =>
+      legs?.find((l) => l.userAccount === wallet) ?? (legs?.some((l) => l.userAccount) ? undefined : legs?.[0]);
     if (solIn > 0 && (sw.tokenOutputs?.length ?? 0) > 0) {
-      const t = sw.tokenOutputs![0]!;
+      const t = pick(sw.tokenOutputs);
+      if (!t) continue;
       const amt = uiAmount(t.rawTokenAmount);
       if (t.mint && amt !== null) {
         out.push({ wallet, tokenCa: t.mint, ts, side: 'buy', solAmount: solIn, tokenAmount: amt, txSig: tx.signature });
       }
     } else if (solOut > 0 && (sw.tokenInputs?.length ?? 0) > 0) {
-      const t = sw.tokenInputs![0]!;
+      const t = pick(sw.tokenInputs);
+      if (!t) continue;
       const amt = uiAmount(t.rawTokenAmount);
       if (t.mint && amt !== null) {
         out.push({ wallet, tokenCa: t.mint, ts, side: 'sell', solAmount: solOut, tokenAmount: amt, txSig: tx.signature });
