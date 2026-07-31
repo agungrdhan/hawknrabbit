@@ -70,7 +70,22 @@ export async function ensureTokenExists(ca: string): Promise<void> {
   await getDb().insert(tokens).values({ ca, discoverySource: 'unknown' }).onConflictDoNothing();
 }
 
-/** Delete raw_responses older than 48 hours (TTL enforcement). */
+/**
+ * Retention sweep (hourly tier): raw 48h; snapshots+scores 14d; wallet events 30d;
+ * acked alerts 30d; unacked alerts 90d (stale unread alerts stop being useful
+ * eventually too -- they just clutter the unread badge/list forever otherwise).
+ */
+export async function pruneOldRows(): Promise<void> {
+  const db = getDb();
+  await db.execute(sql`DELETE FROM raw_responses WHERE ts < now() - interval '48 hours'`);
+  await db.execute(sql`DELETE FROM token_snapshots WHERE ts < now() - interval '14 days'`);
+  await db.execute(sql`DELETE FROM score_history WHERE ts < now() - interval '14 days'`);
+  await db.execute(sql`DELETE FROM wallet_events WHERE ts < now() - interval '30 days'`);
+  await db.execute(sql`DELETE FROM alerts WHERE acknowledged = true AND ts < now() - interval '30 days'`);
+  await db.execute(sql`DELETE FROM alerts WHERE acknowledged = false AND ts < now() - interval '90 days'`);
+}
+
+/** Delete raw_responses older than 48 hours (TTL enforcement). Kept for orchestrator call-site compat. */
 export async function pruneRawResponses(): Promise<void> {
-  await getDb().execute(sql`DELETE FROM raw_responses WHERE ts < now() - interval '48 hours'`);
+  await pruneOldRows();
 }

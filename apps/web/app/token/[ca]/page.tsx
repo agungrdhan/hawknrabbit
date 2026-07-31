@@ -1,4 +1,4 @@
-import { tokenDetail } from '@scanner/core';
+import { tokenDetail, tokenTrackedWallets } from '@scanner/core';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import GateChecklist from '@/components/GateChecklist';
@@ -6,13 +6,17 @@ import NarrativeForm from '@/components/NarrativeForm';
 import CopyCA from '@/components/CopyCA';
 import CompletenessPill from '@/components/CompletenessPill';
 import BubblemapsEmbed from '@/components/BubblemapsEmbed';
-import { usd } from '@/lib/format';
+import { usd, ageLabel } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
+function shortAddr(a: string): string {
+  return a.length <= 12 ? a : `${a.slice(0, 5)}…${a.slice(-5)}`;
+}
+
 export default async function TokenPage({ params }: { params: Promise<{ ca: string }> }) {
   const { ca } = await params;
-  const row = await tokenDetail(ca);
+  const [row, trackedWallets] = await Promise.all([tokenDetail(ca), tokenTrackedWallets(ca)]);
   if (!row) notFound();
   const subs = (row.subScores ?? {}) as Record<string, number>;
   const completeness = row.completeness as { active: number; total: number; pending?: string[] } | null;
@@ -74,9 +78,41 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
         <NarrativeForm ca={row.ca} initialNote={row.narrativeNote} initialScore={row.narrativeScore} initialWatchlist={row.watchlist} />
       </section>
 
-      <section className="rounded border border-neutral-800 p-3 text-xs text-neutral-600">
-        <h2 className="text-xs uppercase text-neutral-500 mb-1">Smart money & history</h2>
-        Charts (holder/score/divergence) arrive in M3; smart-money holders in M2.
+      <section className="rounded border border-neutral-800 p-3">
+        <h2 className="text-xs uppercase text-neutral-500 mb-2">Smart money</h2>
+        {trackedWallets.length === 0 ? (
+          <p className="text-xs text-neutral-600">No tracked-wallet activity.</p>
+        ) : (
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-[11px] uppercase text-neutral-500 border-b border-neutral-800">
+                <th className="py-1 font-normal">Wallet</th>
+                <th className="py-1 font-normal">Net bought</th>
+                <th className="py-1 font-normal">Last activity</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trackedWallets.map((w) => (
+                <tr key={w.wallet} className="border-b border-neutral-900">
+                  <td className="py-1.5">
+                    <Link href="/wallets" className="text-sky-400" title={w.wallet}>
+                      {w.label || shortAddr(w.wallet)}
+                    </Link>
+                  </td>
+                  <td
+                    className={`py-1.5 ${
+                      w.netSol > 0 ? 'text-emerald-400' : w.netSol < 0 ? 'text-red-400' : 'text-neutral-400'
+                    }`}
+                  >
+                    {w.netSol.toFixed(3)}
+                  </td>
+                  <td className="py-1.5 text-neutral-500">{ageLabel(w.lastTs.toISOString(), w.lastTs.toISOString())} ago</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="mt-3 text-xs text-neutral-600">Charts (holder/score/divergence) arrive in M3.</p>
       </section>
     </main>
   );

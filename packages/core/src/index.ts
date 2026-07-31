@@ -18,21 +18,22 @@ export {
 } from './adapters/dexscreener.js';
 export {
   HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply,
-  parsePumpFunCreates, PUMPFUN_PROGRAM,
+  parsePumpFunCreates, PUMPFUN_PROGRAM, parseWalletSwaps, type WalletSwap,
 } from './adapters/helius.js';
 export {
-  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, ensureTokenExists,
+  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows,
+  ensureTokenExists,
 } from './repo/snapshots.js';
 export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
 } from './queries/tokens.js';
-export { configVersions, scoreHistory } from './db/schema.js';
+export { configVersions, scoreHistory, wallets, walletEvents, alerts } from './db/schema.js';
 export {
-  DEFAULT_V1_CONFIG, tierScore, ageScore,
+  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, tierScore, ageScore,
   type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
 } from './scoring/config.js';
 export {
-  computeScore, scanScore, structureScore,
+  computeScore, scanScore, structureScore, onchainScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
 } from './scoring/score.js';
 export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
@@ -44,3 +45,22 @@ export {
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
+export {
+  upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,
+  type WalletRow,
+} from './repo/wallets.js';
+export {
+  walletStats, recentWalletEvents, walletTokenAggregates, tokenTrackedWallets, recentBuyEvents,
+  harvestCandidates, rankHarvestCandidates,
+  type WalletTokenStat, type WalletEventRow, type TokenWalletAgg,
+} from './queries/wallets.js';
+export { momentumBreakouts, watchlistSafetyBreaks } from './queries/alerts.js';
+export {
+  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
+  DEFAULT_ALERT_CONFIG,
+  type AlertCandidate, type AlertConfig,
+} from './alerts/evaluators.js';
+export { telegramEnabled, sendTelegram } from './alerts/telegram.js';
+export {
+  insertAlerts, listAlerts, ackAlert, unreadAlertCount, type AlertRow,
+} from './repo/alerts.js';

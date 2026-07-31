@@ -202,3 +202,49 @@ Fixed (Minors): wSOL/USDC pumpfun denylist; ensureTokenExists 'unknown' provenan
 LIVE VERIFICATION (controller): firehose running — 1 discovery line/90s (guard holds), intake 1-2/cycle, refresh ~40/cycle, scoring 50/cycle (40 gated), enrichment 39/10min; provenance profile 76/pumpfun 24/boost 22/seed 5; no falsely-intaken majors; raw_responses 23MB; dashboard live with 322 tracked, momentum/pills/refresh-button all working in browser.
 Deferred to M2 backlog (reviewer-sized): score_history+token_snapshots retention (~110k/190k rows/day at firehose scale); SQL filter pushdown (now necessity); "newest first" dashboard view; token-bucket wiring; constant errors:5/cycle in discovery = profiled tokens without pools yet (benign, retried; consider negative-cache).
 Final: 4/4 tasks + fix wave. 98/98 tests, typechecks, build green.
+
+========================================
+# M2 — Wallets, Alerts, Telegram — Progress Ledger
+Branch: m2-wallets-alerts (off merged main)
+Base: 1c285d4bee09e02e9e757d1077730f71ecf09b9e
+Plan: docs/superpowers/plans/2026-07-31-m2-wallets-alerts.md
+Env: live Postgres(5432) + firehose orchestrator + dev server RUNNING — agents must not stop them, not run jobs, not apply migrations (controller does). HELIUS key set; TELEGRAM vars NOT set yet (user creates bot — alerter dormant until then).
+## M2 Tasks
+(not started)
+
+M2 Task 1: complete (commits 2ce4001..85baee7, review clean — zero issues)
+  Migration 0004 APPLIED to live DB by controller (wallets/wallet_events/alerts tables live). Retention sweep active on next hourly prune tick.
+
+M2 Task 2: complete (commits 4f80075..c9da5e3, review clean after fix)
+  Fixed (Important, brief-inherited): parser prefers wallet-owned swap leg; skips txs whose legs all belong to others (router misattribution). +fixture cases. Plan updated.
+  Minor (defer): Number() precision on huge raw token amounts (informational field; BigInt if cost-basis ever derived from it).
+
+M2 Task 3: complete (commits b9ac6b7..b600ee4, review Needs-fixes -> fixed & LIVE-VERIFIED)
+  Fixed (Important): missing upsert/dedupe/active/delete integration coverage added.
+  Fixed (PRODUCT BUG, caught by controller live run): ANY(${array}) binding rejected by postgres.js -> parameterized IN list via sql.join. Integration suite 24/24 against live DB.
+  Fixed (test bugs): winRate seed math (2/3 correct, query was right); tags [] default.
+  Lesson: interface-driven tasks + live DB available -> controller runs integration suite immediately after review.
+
+M2 Task 4: complete (commits 43483ee..7a49377, review clean)
+  Minor (defer): walletsPolled/errors overlap on insert-failure (spec-literal; comment if metrics feed a dashboard).
+
+M2 Task 5: complete (commits d5e28d4..7a704ec, review clean)
+  Minor (defer): tokenCa interpolated unescaped into Telegram HTML (base58 assumption unenforced — validate at ingestion boundaries someday); FALLBACK/DEFAULT_ALERT_CONFIG duplicated (Task 6 consolidates); stale npm-script comments in job entrypoints.
+  Note: implementer proactively ran live integration suite (28/28, incl. new alert query cases).
+
+M2 Task 6: complete (commits 06fb59f..3c632d3, review clean — zero issues)
+  Config v2 SEEDED to live DB (v1 demoted inactive); integration 29/29 live. Onchain sub-score activates for scored tokens with tracked-wallet activity once orchestrator restarts on new code.
+
+M2 Task 7: complete (commits 9a1799e..bbc5e9c, review Needs-fixes -> fixed)
+  Fixed (Important): wallet POST passes only supplied fields + optional validated source ('manual'|'harvest') — no clobber of source/label/tags on repeat POST; enables Task 8 harvest attribution.
+
+M2 Task 8: complete (commits 11d8571..1570d44, review clean)
+  Minor (defer): ageLabel(x,x) dead second arg in 3 spots; tag chips keyed by string (dup-tag console warning); one-off handlers lack unmount guards (codebase convention).
+
+=== ALL 8 M2 TASKS COMPLETE — 145/145 unit, 29/29 integration (live), typechecks, build green. Next: whole-branch review, live restart, PR. ===
+
+=== M2 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 973a9ff + 1 cosmetic followup) ===
+Fixed (Important x7): ingester bounded 15/cycle w/ rotation; momentum guard (hard_fail both endpoints + availability equality — reviewer measured 6/15 pending candidates were artifacts); telegram startup log; smart-money netSol sign flipped to net-bought; harvest relabeled "recent traders" + empty/failure states; PnL "(30d)" labels + docstrings; minors bundle (storeRaw skip-empty, PATCH/DELETE address validation, unacked-alert 90d prune, APP_BASE_URL README, active-only aggregates).
+LIVE RESTART VERIFIED (reviewer's predictions exact): first alerter tick fired 9 (predicted ~9 post-fix), delivered 0 (dormant OK), second tick 0 (dedup holds); telegram dormant log present; config v1/v2 ensured; wallet-ingest zeros; scoring 150/cycle. Alerts page + nav badge live in browser (9 momentum alerts w/ ack). Cosmetic: rounded momentum delta.
+DoD REMAINING: user's BotFather setup (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID [+APP_BASE_URL for phone deep links]) + tracked wallets added -> first convergence alert on phone.
+Final: 8/8 tasks + fix wave. 147/147 unit, 33/33 integration (live), typechecks, build green.

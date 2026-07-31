@@ -1,6 +1,7 @@
 import { getDb } from '../db/client.js';
 import { configVersions } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
+import { DEFAULT_ALERT_CONFIG, type AlertConfig } from '../alerts/evaluators.js';
 
 export type SubScoreKey = 'scan' | 'structure' | 'narrative' | 'onchain' | 'community';
 
@@ -20,6 +21,13 @@ export interface ScoringConfig {
   structure: {
     liqMcapTiers: Tier[];
   };
+  // Optional so the stored v1 jsonb row (which predates these fields) still
+  // satisfies the type -- only v2+ configs populate them.
+  onchain?: {
+    holdersTiers: Tier[];
+    inflowTiers: Tier[];
+  };
+  alerts?: AlertConfig;
 }
 
 export const DEFAULT_V1_CONFIG: ScoringConfig = {
@@ -51,6 +59,23 @@ export const DEFAULT_V1_CONFIG: ScoringConfig = {
   },
 };
 
+export const DEFAULT_V2_CONFIG: ScoringConfig = {
+  ...DEFAULT_V1_CONFIG,
+  version: 'v2',
+  available: { ...DEFAULT_V1_CONFIG.available, onchain: true },
+  onchain: {
+    holdersTiers: [
+      { min: 5, score: 100 }, { min: 3, score: 80 }, { min: 2, score: 60 },
+      { min: 1, score: 40 }, { min: 0, score: 0 },
+    ],
+    inflowTiers: [
+      { min: 50, score: 100 }, { min: 10, score: 80 }, { min: 3, score: 60 },
+      { min: 0.5, score: 40 }, { min: 0, score: 20 },
+    ],
+  },
+  alerts: DEFAULT_ALERT_CONFIG,
+};
+
 /** First tier (descending by min) whose min the value meets; 0 if none. */
 export function tierScore(value: number, tiers: Tier[]): number {
   for (const t of tiers) if (value >= t.min) return t.score;
@@ -65,11 +90,11 @@ export function ageScore(ageHours: number, bands: AgeBand[]): number {
 
 let cached: ScoringConfig | null = null;
 
-/** Load the active config row; fall back to DEFAULT_V1_CONFIG. Cached per process. */
+/** Load the active config row; fall back to DEFAULT_V2_CONFIG. Cached per process. */
 export async function getActiveConfig(): Promise<ScoringConfig> {
   if (cached) return cached;
   const rows = await getDb().select().from(configVersions).where(eq(configVersions.active, true)).limit(1);
-  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V1_CONFIG;
+  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V2_CONFIG;
   return cached;
 }
 

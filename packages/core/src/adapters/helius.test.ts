@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply, parsePumpFunCreates,
+  parseWalletSwaps,
 } from './helius.js';
 
 const asset = JSON.parse(
@@ -12,6 +13,9 @@ const largest = JSON.parse(
 );
 const pump = JSON.parse(
   readFileSync(new URL('../../test/fixtures/helius-pumpfun.json', import.meta.url), 'utf8'),
+);
+const wtxs = JSON.parse(
+  readFileSync(new URL('../../test/fixtures/helius-wallet-txs.json', import.meta.url), 'utf8'),
 );
 
 describe('parseAssetAuthorities', () => {
@@ -103,5 +107,26 @@ describe('parsePumpFunCreates', () => {
   });
   it('denylists quote/stable mints (e.g. wSOL) so they are never mistaken for launches', () => {
     expect(parsePumpFunCreates(pump)).toEqual(['PUMP_MINT_1', 'PUMP_MINT_2']);
+  });
+});
+
+describe('parseWalletSwaps', () => {
+  it('extracts buy (SOL in -> token out) and sell (token in -> SOL out)', () => {
+    const all = parseWalletSwaps(wtxs, 'WALLET_A');
+    const s = all.filter((x) => x.txSig === 'swap1' || x.txSig === 'swap2');
+    expect(s).toHaveLength(2);
+    expect(s[0]).toMatchObject({ side: 'buy', tokenCa: 'MEME_1', solAmount: 2, tokenAmount: 150000, txSig: 'swap1' });
+    expect(s[1]).toMatchObject({ side: 'sell', tokenCa: 'MEME_1', solAmount: 3.5, txSig: 'swap2' });
+    expect(s[0]!.ts).toEqual(new Date(1753900000 * 1000));
+  });
+  it('skips non-swaps and swaps without a SOL leg; malformed -> []', () => {
+    expect(parseWalletSwaps(null, 'W')).toEqual([]);
+    expect(parseWalletSwaps(wtxs, 'WALLET_A').some((s) => s.txSig === 'xfer1' || s.txSig === 'swap3')).toBe(false);
+  });
+  it('attributes the wallet-owned leg on router txs and skips txs whose legs all belong to others', () => {
+    const s = parseWalletSwaps(wtxs, 'WALLET_A');
+    const swap4 = s.find((x) => x.txSig === 'swap4');
+    expect(swap4).toMatchObject({ tokenCa: 'MEME_2', tokenAmount: 9, side: 'buy' });
+    expect(s.some((x) => x.txSig === 'swap5')).toBe(false);
   });
 });

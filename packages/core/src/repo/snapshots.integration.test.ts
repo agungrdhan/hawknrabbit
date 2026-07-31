@@ -1,13 +1,17 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks } from '../db/schema.js';
-import { eq } from 'drizzle-orm';
-import { upsertToken, insertSnapshot, insertSafety } from './snapshots.js';
+import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, alerts } from '../db/schema.js';
+import { eq, inArray } from 'drizzle-orm';
+import { upsertToken, insertSnapshot, insertSafety, pruneOldRows } from './snapshots.js';
 import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
 
 const ca = 'INTEG_CA_1';
 const ca2 = 'INTEG_CA_2';
 const now = new Date('2026-07-30T00:00:00Z');
+const walletAddr = 'INTEG_WALLET_1';
+
+const CA_PRUNE_ALERTS = 'INTEG_CA_PRUNE_ALERTS';
+const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
 describe('snapshots repo (requires local Postgres + migrations)', () => {
   afterAll(async () => {
@@ -16,6 +20,11 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca2));
+    await db.delete(walletEvents).where(eq(walletEvents.wallet, walletAddr));
+    await db.delete(wallets).where(eq(wallets.address, walletAddr));
+    await db.delete(alerts).where(inArray(alerts.dedupKey, [
+      'PRUNE_ACKED_OLD', 'PRUNE_ACKED_RECENT', 'PRUNE_UNACKED_OLD', 'PRUNE_UNACKED_MID', 'PRUNE_UNACKED_RECENT',
+    ]));
     await closeDb();
   });
 
@@ -55,5 +64,55 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     const rows = await getDb().select().from(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
     expect(rows[0]?.passed).toBe(false);
     expect(rows[0]?.mintRevoked).toBe('fail');
+  });
+
+  it('inserts a wallet and a wallet event, with tx_sig conflicts idempotent', async () => {
+    const db = getDb();
+    await db.insert(wallets).values({ address: walletAddr, label: 'test', source: 'manual' });
+
+    const event = {
+      wallet: walletAddr,
+      tokenCa: ca,
+      ts: now,
+      side: 'buy' as const,
+      solAmount: 1.5,
+      tokenAmount: 1000,
+      txSig: 'INTEG_TX_SIG_1',
+    };
+
+    await db.insert(walletEvents).values(event).onConflictDoNothing({ target: walletEvents.txSig });
+    await db.insert(walletEvents).values(event).onConflictDoNothing({ target: walletEvents.txSig });
+
+    const rows = await getDb()
+      .select()
+      .from(walletEvents)
+      .where(eq(walletEvents.txSig, 'INTEG_TX_SIG_1'));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('pruneOldRows: deletes acked alerts past 30d and unacked alerts past 90d, keeps everything else', async () => {
+    const db = getDb();
+    await db.insert(alerts).values([
+      // acked, past the 30d acked threshold -> deleted
+      { type: 'momentum', tokenCa: CA_PRUNE_ALERTS, ts: daysAgo(40), payload: {}, acknowledged: true, dedupKey: 'PRUNE_ACKED_OLD' },
+      // acked, within 30d -> kept
+      { type: 'momentum', tokenCa: CA_PRUNE_ALERTS, ts: daysAgo(10), payload: {}, acknowledged: true, dedupKey: 'PRUNE_ACKED_RECENT' },
+      // unacked, past the 90d unacked threshold -> deleted (the new behavior)
+      { type: 'safety_break', tokenCa: CA_PRUNE_ALERTS, ts: daysAgo(100), payload: {}, acknowledged: false, dedupKey: 'PRUNE_UNACKED_OLD' },
+      // unacked, past 30d but within 90d -> kept (would've been wrongly excluded pre-fix too, but confirms the boundary)
+      { type: 'safety_break', tokenCa: CA_PRUNE_ALERTS, ts: daysAgo(60), payload: {}, acknowledged: false, dedupKey: 'PRUNE_UNACKED_MID' },
+      // unacked, recent -> kept
+      { type: 'convergence', tokenCa: CA_PRUNE_ALERTS, ts: daysAgo(1), payload: {}, acknowledged: false, dedupKey: 'PRUNE_UNACKED_RECENT' },
+    ]);
+
+    await pruneOldRows();
+
+    const remaining = await db
+      .select({ dedupKey: alerts.dedupKey })
+      .from(alerts)
+      .where(eq(alerts.tokenCa, CA_PRUNE_ALERTS));
+    const keys = remaining.map((r) => r.dedupKey).sort();
+
+    expect(keys).toEqual(['PRUNE_ACKED_RECENT', 'PRUNE_UNACKED_MID', 'PRUNE_UNACKED_RECENT'].sort());
   });
 });
