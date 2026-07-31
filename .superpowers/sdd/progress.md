@@ -211,3 +211,6 @@ Plan: docs/superpowers/plans/2026-07-31-m2-wallets-alerts.md
 Env: live Postgres(5432) + firehose orchestrator + dev server RUNNING — agents must not stop them, not run jobs, not apply migrations (controller does). HELIUS key set; TELEGRAM vars NOT set yet (user creates bot — alerter dormant until then).
 ## M2 Tasks
 (not started)
+
+M2 Task 1: complete (commits 2ce4001..85baee7, review clean — zero issues)
+  Migration 0004 APPLIED to live DB by controller (wallets/wallet_events/alerts tables live). Retention sweep active on next hourly prune tick.
