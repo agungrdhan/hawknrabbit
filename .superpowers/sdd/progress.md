@@ -218,3 +218,9 @@ M2 Task 1: complete (commits 2ce4001..85baee7, review clean — zero issues)
 M2 Task 2: complete (commits 4f80075..c9da5e3, review clean after fix)
   Fixed (Important, brief-inherited): parser prefers wallet-owned swap leg; skips txs whose legs all belong to others (router misattribution). +fixture cases. Plan updated.
   Minor (defer): Number() precision on huge raw token amounts (informational field; BigInt if cost-basis ever derived from it).
+
+M2 Task 3: complete (commits b9ac6b7..b600ee4, review Needs-fixes -> fixed & LIVE-VERIFIED)
+  Fixed (Important): missing upsert/dedupe/active/delete integration coverage added.
+  Fixed (PRODUCT BUG, caught by controller live run): ANY(${array}) binding rejected by postgres.js -> parameterized IN list via sql.join. Integration suite 24/24 against live DB.
+  Fixed (test bugs): winRate seed math (2/3 correct, query was right); tags [] default.
+  Lesson: interface-driven tasks + live DB available -> controller runs integration suite immediately after review.
