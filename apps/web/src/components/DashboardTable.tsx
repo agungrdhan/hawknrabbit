@@ -13,6 +13,7 @@ import { usd, ageLabel, freshness, volMc, shortCa, compactNum } from '@/lib/form
 import FilterBar from './FilterBar';
 import CompletenessPill from './CompletenessPill';
 import CopyCA from './CopyCA';
+import BubblesHover from './BubblesHover';
 
 const GRID = 'grid grid-cols-[56px_2.4fr_80px_90px_60px_90px_80px_70px_70px_60px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
@@ -79,18 +80,7 @@ const TableRow = memo(function TableRow(props: {
           <div className="flex items-center gap-1 font-mono text-[10px] text-neutral-600">
             {shortCa(r.ca)}
             <CopyCA ca={r.ca} compact />
-            {/* button (not <a>): rows are wrapped in a Link — nested anchors are invalid HTML */}
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                window.open(`https://app.insightx.network/bubblemaps/solana/${r.ca}`, '_blank', 'noopener');
-              }}
-              title="Holder bubble map (InsightX)"
-              className="rounded border border-neutral-700 px-1 text-[10px] text-neutral-400 hover:text-neutral-200"
-            >
-              🫧 bubbles
-            </button>
+            <BubblesHover ca={r.ca} />
           </div>
         </div>
       </div>
