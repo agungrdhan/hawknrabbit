@@ -128,3 +128,41 @@ Fixed (Critical): default dashboard list was structurally empty (safetyPassed ne
 Fixed (Important x5): integration tests serialized + FK-safe config test (restores v1 via seedConfig); apps/web loads repo-root .env via @next/env + .env.example documents APP_PASSWORD/SESSION_SECRET; orchestrator seeds config at startup + root README quickstart; logout 303-redirects to /login; secure cookie only in production (Safari localhost).
 Remaining Minors deferred to M2/polish: availability payload unrendered; GET /api/tokens/[ca] unconsumed; score_history retention; typecheck doesn't chain typecheck:web; zero-volume renders em-dash; GateChecklist hardcoded threshold label; gates-vs-safety skew (~10min, fix via hard_fail-driven UI later).
 Final state: 10/10 M1 tasks + whole-branch fixes. 75/75 unit tests, both typechecks clean, next build green. M1 DoD satisfied pending user's live run.
+
+========================================
+# M1.5 — Delta-First Web Polish — Progress Ledger
+Branch: m1.5-web-polish (stacked on m1-score-dashboard)
+Base commit: cbb02cf5eac56cbc9da5adb4d7e2a712d502bd62
+Plan: docs/superpowers/plans/2026-07-30-m1.5-web-polish.md
+Env: no Docker/browser — integration tests + live UI deferred to user; guards = unit tests + both typechecks + next build.
+Pre-flight scan: clean. Note: Task 4 plan allows pruning unused flexRender/headers imports (documented deviation latitude).
+## M1.5 Tasks
+(not started)
+
+M1.5 Task 1: complete (commits 2a36c5b..a27b731, review clean)
+  Minor (defer to final review): dashboardRows(NaN) would reach LIMIT NaN (defused at only call site's Number.isFinite guard; matches brief clamp).
+  USER-RUN DEFERRED: momentum integration case in dashboard.integration.test.ts.
+
+M1.5 Task 2: complete (commits 0771108..97c2cab, review clean + tests locked)
+  Notable: implementer correctly caught that the PLAN's reference diffRows failed its own test 5 (null->value transition); adapted presence gate to raw value comparison. Plan corrected. +3 symmetric regression tests (9 diff tests).
+  Minor (defer): numDelta zero-collapse vs changed-gate duplication risk (commented in code).
+
+M1.5 Task 3: complete (commits ba88e41..ef9e5eb, review clean)
+  Minor (defer): ApiRow omits narrative/gates fields the API returns (fine for dashboard; Task 4 doesn't render them); minScore input relies on browser sanitization.
+
+M1.5 Task 4: complete (commits 7e46dc9..f3f0814, review clean after fixes)
+  Fixed (Important): row object identity preserved in hook for content-unchanged rows -> memo actually skips re-renders at poll boundaries (design §5 promise now real). Fixed (Minor): empty state suppressed while error banner shows. Plan updated.
+  Note: rank arrows only rank-coherent under default sort (documented plan tradeoff).
+
+M1.5 Task 5: complete (commits ad5e78c..b18ae97, review clean)
+  Minor (defer): Bubblemaps sandbox allow-scripts+allow-same-origin (trusted hardcoded src, plan-mandated); CopyCA compact prop unused (reserved for row usage).
+
+=== ALL 5 M1.5 TASKS COMPLETE — 88/88 unit tests, both typechecks clean, build green. Next: final whole-branch review. ===
+
+=== M1.5 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 6aa3657) ===
+Fixed (Important x2): 15s clock tick drives now (memo comparator includes it; "As of" cells + error banner now advance — freshness honesty restored for dead-pipeline case); momentum integration test uses relative timestamps + sign assertion (was guaranteed to fail on deferred run).
+Decision (#3): post-LIMIT filter truncation accepted for M1.5; FilterBar label made honest ("showing X of top-200 window · N tracked"); SQL filter-pushdown logged as M2 item.
+Fixed (Minor x3): Bubblemaps open-in fallback link; CopyCA try/catch + failed state; hidden-tab loading unstick.
+Deferred Minors (M2/polish): header label duplication in dead column defs; list-payload projection; toggleSort desc-first on string col; countTokens each poll; limit=1000 unreachable from UI.
+Final: 5/5 tasks + whole-branch fixes. 88/88 unit tests, both typechecks, build green.
+M2 BACKLOG ITEMS FROM M1.5: SQL filter-pushdown ahead of LIMIT; filtered-count endpoint.

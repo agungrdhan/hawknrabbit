@@ -9,6 +9,7 @@ export interface DashboardRow {
   snapshotTs: Date | null;
   conviction: number | null; subScores: Record<string, number> | null; availability: unknown | null;
   completeness: unknown | null; gates: unknown | null; scoreTs: Date | null;
+  momentum6h: number | null;
   hardFail: boolean | null;
   safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
 }
@@ -21,6 +22,8 @@ const BASE = sql`
     sn.price_usd AS "priceUsd", sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
     sn.ts AS "snapshotTs",
     sc.conviction, sc.sub_scores AS "subScores", sc.availability, sc.completeness, sc.gates, sc.ts AS "scoreTs",
+    CASE WHEN sc6.ts IS NULL OR sc6.ts = sc.ts THEN NULL
+         ELSE sc.conviction - sc6.conviction END AS "momentum6h",
     sc.hard_fail AS "hardFail",
     sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons", sf.top10_holder_pct AS "top10HolderPct",
     sf.ts AS "safetyTs"
@@ -34,6 +37,11 @@ const BASE = sql`
   LEFT JOIN LATERAL (
     SELECT * FROM safety_checks f WHERE f.token_ca = t.ca ORDER BY f.ts DESC LIMIT 1
   ) sf ON true
+  LEFT JOIN LATERAL (
+    SELECT h.conviction, h.ts FROM score_history h
+    WHERE h.token_ca = t.ca AND h.ts >= now() - interval '6 hours'
+    ORDER BY h.ts ASC LIMIT 1
+  ) sc6 ON true
 `;
 
 function mapRow(r: any): DashboardRow {
@@ -48,9 +56,17 @@ function mapRow(r: any): DashboardRow {
   };
 }
 
-export async function dashboardRows(): Promise<DashboardRow[]> {
-  const rows = await getDb().execute(sql`${BASE} ORDER BY sc.conviction DESC NULLS LAST`);
+export async function dashboardRows(limit = 200): Promise<DashboardRow[]> {
+  const n = Math.max(1, Math.min(1000, Math.floor(limit)));
+  const rows = await getDb().execute(
+    sql`${BASE} ORDER BY sc.conviction DESC NULLS LAST LIMIT ${n}`,
+  );
   return (rows as unknown as any[]).map(mapRow);
+}
+
+export async function countTokens(): Promise<number> {
+  const rows = await getDb().execute(sql`SELECT count(*)::int AS n FROM tokens`);
+  return ((rows as unknown as any[])[0]?.n as number) ?? 0;
 }
 
 export async function tokenDetail(ca: string): Promise<DashboardRow | null> {

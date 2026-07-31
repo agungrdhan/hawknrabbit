@@ -17,3 +17,8 @@ export function freshness(ts: string | null): { label: string; stale: boolean } 
   const label = s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)}m ago`;
   return { label, stale: s > 600 }; // stale = no fresh score/snapshot in >10min (scores refresh every 2min when the pipeline is healthy)
 }
+/** vol/mcap ratio: '—' only when either side is UNKNOWN; a real 0 renders as '0.00'. */
+export function volMc(volume24h: number | null, mcap: number | null): string {
+  if (volume24h == null || mcap == null || mcap <= 0) return '—';
+  return (volume24h / mcap).toFixed(2);
+}

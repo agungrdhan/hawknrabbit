@@ -13,7 +13,8 @@ export default function LoginPage() {
       body: JSON.stringify({ password }),
     });
     if (res.ok) window.location.href = '/';
-    else setError('Incorrect password');
+    else if (res.status === 401) setError('Incorrect password');
+    else setError(`Login failed (server error ${res.status}) — check the dev server logs`);
   }
   return (
     <main className="flex min-h-screen items-center justify-center">

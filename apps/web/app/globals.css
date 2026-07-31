@@ -3,3 +3,8 @@
 @tailwind utilities;
 :root { color-scheme: dark; }
 body { @apply bg-neutral-950 text-neutral-200; }
+
+@keyframes delta-up { from { background-color: rgb(16 185 129 / 0.28); } to { background-color: transparent; } }
+@keyframes delta-down { from { background-color: rgb(239 68 68 / 0.28); } to { background-color: transparent; } }
+.delta-up { animation: delta-up 4s ease-out forwards; }
+.delta-down { animation: delta-down 4s ease-out forwards; }

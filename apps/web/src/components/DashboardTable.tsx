@@ -1,114 +1,184 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import Link from 'next/link';
+import {
+  createColumnHelper, getCoreRowModel, getSortedRowModel,
+  useReactTable, type SortingState,
+} from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { usd, ageLabel, freshness } from '@/lib/format';
+import { useTokenPolling, type ApiRow } from '@/hooks/useTokenPolling';
+import { DEFAULT_FILTERS, type Filters } from '@/lib/filters';
+import type { RowDelta } from '@/lib/diff';
+import { usd, ageLabel, freshness, volMc } from '@/lib/format';
+import FilterBar from './FilterBar';
+import CompletenessPill from './CompletenessPill';
 
-interface Row {
-  ca: string; name: string; symbol: string; pairCreatedAt: string | null; firstSeenAt: string;
-  mcap: number | null; liquidityUsd: number | null; volume24h: number | null; snapshotTs: string | null;
-  conviction: number | null; subScores: Record<string, number> | null;
-  completeness: { active: number; total: number } | null; scoreTs: string | null;
-  hardFail: boolean | null;
-  safetyPassed: boolean | null; failReasons: string[]; safetyTs: string | null;
+const GRID = 'grid grid-cols-[56px_2fr_80px_90px_60px_90px_80px_70px_60px_100px_90px] gap-x-2 px-2 items-center';
+const NEW_BADGE_MS = 5 * 60_000;
+const FLASH_MS = 4_000;
+
+function deltaClass(d: number | null | undefined, now: number, changedAt?: number): string {
+  if (d == null || changedAt == null || now - changedAt > FLASH_MS) return '';
+  return d > 0 ? 'delta-up' : 'delta-down';
 }
 
-export default function DashboardTable() {
-  const [rows, setRows] = useState<Row[]>([]);
-  const [safety, setSafety] = useState<'notfailed' | 'all' | 'passed' | 'failed'>('notfailed');
-  const [minScore, setMinScore] = useState(0);
-  const parentRef = useRef<HTMLDivElement>(null);
+const col = createColumnHelper<ApiRow>();
 
+const TableRow = memo(function TableRow(props: {
+  r: ApiRow; rank: number; delta: RowDelta | undefined; now: number;
+  style: CSSProperties;
+}) {
+  const { r, rank, delta, now, style } = props;
+  const fr = freshness(r.scoreTs ?? r.snapshotTs);
+  const isNew = delta?.isNew || now - new Date(r.firstSeenAt).getTime() < NEW_BADGE_MS;
+  return (
+    <Link href={`/token/${r.ca}`} style={style}
+      className={`${GRID} text-xs border-b border-neutral-900 hover:bg-neutral-900 absolute w-full`}>
+      <div className="text-neutral-600 flex items-center gap-1">
+        {rank + 1}
+        {delta?.rankDelta != null && (
+          <span className={delta.rankDelta > 0 ? 'text-emerald-500' : 'text-red-500'}>
+            {delta.rankDelta > 0 ? `↑${delta.rankDelta}` : `↓${-delta.rankDelta}`}
+          </span>
+        )}
+      </div>
+      <div className="truncate">
+        <span className="text-neutral-200">{r.symbol}</span>{' '}
+        <span className="text-neutral-600">{r.name}</span>
+        {isNew && <span className="ml-1 rounded bg-amber-900/70 border border-amber-700 px-1 text-[10px] text-amber-300">NEW</span>}
+      </div>
+      <div className={`${r.conviction != null && r.conviction >= 60 ? 'text-emerald-400' : 'text-neutral-300'} ${deltaClass(delta?.convictionDelta, now, delta?.changedAt)}`}>
+        {r.conviction != null ? r.conviction.toFixed(0) : '—'}
+      </div>
+      <div className={r.momentum6h == null ? 'text-neutral-600' : r.momentum6h > 0 ? 'text-emerald-400' : r.momentum6h < 0 ? 'text-red-400' : 'text-neutral-500'}>
+        {r.momentum6h == null ? '—' : `${r.momentum6h > 0 ? '+' : ''}${r.momentum6h.toFixed(0)}`}
+      </div>
+      <div><CompletenessPill c={r.completeness} /></div>
+      <div className={deltaClass(delta?.mcapDelta, now, delta?.changedAt)}>{usd(r.mcap)}</div>
+      <div className={deltaClass(delta?.liquidityDelta, now, delta?.changedAt)}>{usd(r.liquidityUsd)}</div>
+      <div className={deltaClass(delta?.volumeDelta, now, delta?.changedAt)}>{volMc(r.volume24h, r.mcap)}</div>
+      <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
+      <div className={
+        r.hardFail || r.failReasons.length ? 'text-red-400'
+        : r.safetyPassed === true ? 'text-emerald-400'
+        : r.safetyPassed === false ? 'text-amber-400'
+        : 'text-neutral-500'
+      }>
+        {r.hardFail || r.failReasons.length ? 'FAIL'
+          : r.safetyPassed === true ? 'pass'
+          : r.safetyPassed === false ? 'partial'
+          : 'unchecked'}
+      </div>
+      <div className={fr.stale ? 'text-red-400' : 'text-neutral-500'}>{fr.label}</div>
+    </Link>
+  );
+}, (a, b) => a.r === b.r && a.delta === b.delta && a.rank === b.rank && a.style.transform === b.style.transform && a.now === b.now);
+
+export default function DashboardTable() {
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const { rows, deltas, total, loading, error, lastGoodAt } = useTokenPolling(filters);
+  const [sorting, setSorting] = useState<SortingState>([{ id: 'conviction', desc: true }]);
+  const parentRef = useRef<HTMLDivElement>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
-    let alive = true;
-    async function load() {
-      const qs = new URLSearchParams();
-      if (safety !== 'notfailed') qs.set('safety', safety);
-      if (minScore > 0) qs.set('minScore', String(minScore));
-      const res = await fetch(`/api/tokens?${qs.toString()}`, { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (alive) setRows(data.rows);
-    }
-    load();
-    const id = setInterval(load, 20_000);
-    return () => { alive = false; clearInterval(id); };
-  }, [safety, minScore]);
+    const id = setInterval(() => setNowTick(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const now = nowTick;
+
+  const columns = useMemo(() => [
+    col.accessor('conviction', { id: 'conviction', header: 'Conviction', sortUndefined: 'last' }),
+    col.accessor('momentum6h', { id: 'momentum6h', header: 'Δ6h', sortUndefined: 'last' }),
+    col.accessor('symbol', { id: 'symbol', header: 'Token' }),
+    col.accessor('mcap', { id: 'mcap', header: 'MCap', sortUndefined: 'last' }),
+    col.accessor('liquidityUsd', { id: 'liquidityUsd', header: 'Liq', sortUndefined: 'last' }),
+    col.accessor('volume24h', { id: 'volume24h', header: 'Vol', sortUndefined: 'last' }),
+    col.accessor((r) => new Date(r.pairCreatedAt ?? r.firstSeenAt).getTime(), { id: 'age', header: 'Age' }),
+  ], []);
+
+  const table = useReactTable({
+    data: rows, columns,
+    state: { sorting }, onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(),
+  });
+  const sorted = table.getRowModel().rows;
 
   const virt = useVirtualizer({
-    count: rows.length,
+    count: sorted.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 34,
     overscan: 12,
   });
 
-  const cols = useMemo(
-    () => ['#', 'Token', 'Conviction', 'Complete', 'MCap', 'Liq', 'Vol/MC', 'Age', 'Safety', 'As of'],
-    [],
-  );
+  const headers: { id: string; label: string; sortable: boolean }[] = [
+    { id: 'rank', label: '#', sortable: false },
+    { id: 'symbol', label: 'Token', sortable: true },
+    { id: 'conviction', label: 'Conviction', sortable: true },
+    { id: 'momentum6h', label: 'Δ6h', sortable: true },
+    { id: 'complete', label: 'Complete', sortable: false },
+    { id: 'mcap', label: 'MCap', sortable: true },
+    { id: 'liquidityUsd', label: 'Liq', sortable: true },
+    { id: 'volume24h', label: 'Vol/MC', sortable: true },
+    { id: 'age', label: 'Age', sortable: true },
+    { id: 'safety', label: 'Safety', sortable: false },
+    { id: 'asof', label: 'As of', sortable: false },
+  ];
+
+  function toggleSort(id: string, sortable: boolean) {
+    if (!sortable) return;
+    setSorting((s) => {
+      const cur = s[0];
+      if (cur?.id === id) return [{ id, desc: !cur.desc }];
+      return [{ id, desc: true }];
+    });
+  }
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-4 text-xs text-neutral-400">
-        <label className="flex items-center gap-1">
-          Safety
-          <select value={safety} onChange={(e) => setSafety(e.target.value as typeof safety)}
-            className="bg-neutral-900 border border-neutral-700 rounded px-1">
-            <option value="notfailed">Not failed</option>
-            <option value="all">All</option>
-            <option value="passed">Passed only</option>
-            <option value="failed">Failed list</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-1">
-          Min score
-          <input type="number" value={minScore} min={0} max={100}
-            onChange={(e) => setMinScore(Number(e.target.value))}
-            className="w-16 bg-neutral-900 border border-neutral-700 rounded px-1" />
-        </label>
-        <span className="text-neutral-600">{rows.length} tokens · refreshes 20s</span>
-      </div>
+      <FilterBar filters={filters} onChange={setFilters} total={total} shown={rows.length} />
 
-      <div className="grid grid-cols-[40px_2fr_90px_80px_90px_80px_70px_60px_110px_90px] gap-x-2 px-2 text-[11px] uppercase text-neutral-500 border-b border-neutral-800 pb-1">
-        {cols.map((c) => <div key={c}>{c}</div>)}
-      </div>
-
-      <div ref={parentRef} className="h-[70vh] overflow-auto">
-        <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
-          {virt.getVirtualItems().map((vi) => {
-            const r = rows[vi.index]!;
-            const volMc = r.mcap && r.volume24h ? (r.volume24h / r.mcap).toFixed(2) : '—';
-            const fr = freshness(r.scoreTs ?? r.snapshotTs);
-            return (
-              <a key={r.ca} href={`/token/${r.ca}`}
-                className="grid grid-cols-[40px_2fr_90px_80px_90px_80px_70px_60px_110px_90px] gap-x-2 px-2 items-center text-xs border-b border-neutral-900 hover:bg-neutral-900"
-                style={{ position: 'absolute', top: vi.start, height: 34, width: '100%' }}>
-                <div className="text-neutral-600">{vi.index + 1}</div>
-                <div className="truncate"><span className="text-neutral-200">{r.symbol}</span> <span className="text-neutral-600">{r.name}</span></div>
-                <div className={r.conviction && r.conviction >= 60 ? 'text-emerald-400' : 'text-neutral-300'}>
-                  {r.conviction != null ? r.conviction.toFixed(0) : '—'}
-                </div>
-                <div className="text-neutral-500">{r.completeness ? `${r.completeness.active}/${r.completeness.total}` : '—'}</div>
-                <div>{usd(r.mcap)}</div>
-                <div>{usd(r.liquidityUsd)}</div>
-                <div>{volMc}</div>
-                <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
-                <div className={
-                  r.hardFail || r.failReasons.length ? 'text-red-400'
-                  : r.safetyPassed === true ? 'text-emerald-400'
-                  : r.safetyPassed === false ? 'text-amber-400'
-                  : 'text-neutral-500'
-                }>
-                  {r.hardFail || r.failReasons.length ? 'FAIL'
-                    : r.safetyPassed === true ? 'pass'
-                    : r.safetyPassed === false ? 'partial'
-                    : 'unchecked'}
-                </div>
-                <div className={fr.stale ? 'text-red-400' : 'text-neutral-500'}>{fr.label}</div>
-              </a>
-            );
-          })}
+      {error && (
+        <div className="rounded border border-red-900 bg-red-950/60 px-3 py-1.5 text-xs text-red-300">
+          {error} · retrying — last good data {lastGoodAt ? `${Math.round((now - lastGoodAt) / 1000)}s ago` : 'never'}
         </div>
+      )}
+
+      <div className={`${GRID} text-[11px] uppercase text-neutral-500 border-b border-neutral-800 pb-1 select-none`}>
+        {headers.map((h) => (
+          <button key={h.id} onClick={() => toggleSort(h.id, h.sortable)}
+            className={`text-left ${h.sortable ? 'cursor-pointer hover:text-neutral-300' : 'cursor-default'}`}>
+            {h.label}
+            {sorting[0]?.id === h.id && (sorting[0].desc ? ' ▾' : ' ▴')}
+          </button>
+        ))}
       </div>
+
+      {loading ? (
+        <div className="space-y-1 pt-1">
+          {Array.from({ length: 10 }, (_, i) => (
+            <div key={i} className="h-[30px] rounded bg-neutral-900 animate-pulse" />
+          ))}
+        </div>
+      ) : rows.length === 0 && !error ? (
+        <div className="py-16 text-center text-sm text-neutral-500">
+          No tokens yet.
+          <p className="mt-1 text-xs text-neutral-600">
+            Is the orchestrator running? <code className="text-neutral-500">DISCOVERY_SEED_CAS=… npm run orchestrator</code>
+          </p>
+        </div>
+      ) : (
+        <div ref={parentRef} className="h-[70vh] overflow-auto">
+          <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
+            {virt.getVirtualItems().map((vi) => {
+              const r = sorted[vi.index]!.original;
+              return (
+                <TableRow key={r.ca} r={r} rank={vi.index} delta={deltas.get(r.ca)} now={now}
+                  style={{ position: 'absolute', top: 0, transform: `translateY(${vi.start}px)`, height: 34 }} />
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
