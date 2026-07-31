@@ -227,3 +227,7 @@ M2 Task 3: complete (commits b9ac6b7..b600ee4, review Needs-fixes -> fixed & LIV
 
 M2 Task 4: complete (commits 43483ee..7a49377, review clean)
   Minor (defer): walletsPolled/errors overlap on insert-failure (spec-literal; comment if metrics feed a dashboard).
+
+M2 Task 5: complete (commits d5e28d4..7a704ec, review clean)
+  Minor (defer): tokenCa interpolated unescaped into Telegram HTML (base58 assumption unenforced — validate at ingestion boundaries someday); FALLBACK/DEFAULT_ALERT_CONFIG duplicated (Task 6 consolidates); stale npm-script comments in job entrypoints.
+  Note: implementer proactively ran live integration suite (28/28, incl. new alert query cases).
