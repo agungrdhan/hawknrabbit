@@ -253,3 +253,6 @@ Final: 8/8 tasks + fix wave. 147/147 unit, 33/33 integration (live), typechecks,
 # M2.1 — Row Enrichment — Ledger
 Branch: m2.1-row-enrichment; Base: 09f719fb2fcc79ea0f9b14584b3a3faeba91a847
 Env: live Postgres + M2 orchestrator + dev server RUNNING — agents don't touch; controller migrates/restarts.
+
+M2.1 Task 1: complete (6a5a9c5..e0347a0, review Needs-fixes -> fixed & live-proven)
+  Fixed (Important): imageUrl no-wipe guard now integration-tested (34/34 live); txns null semantics exact per plan. Migration 0005 APPLIED live by controller.
