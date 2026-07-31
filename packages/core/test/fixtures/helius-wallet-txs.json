@@ -1,0 +1,22 @@
+[
+  { "type": "SWAP", "signature": "swap1", "timestamp": 1753900000,
+    "feePayer": "WALLET_A",
+    "events": { "swap": {
+      "nativeInput": { "account": "WALLET_A", "amount": "2000000000" },
+      "nativeOutput": null,
+      "tokenInputs": [],
+      "tokenOutputs": [ { "userAccount": "WALLET_A", "mint": "MEME_1", "rawTokenAmount": { "tokenAmount": "150000000000", "decimals": 6 } } ]
+    } } },
+  { "type": "SWAP", "signature": "swap2", "timestamp": 1753903600,
+    "feePayer": "WALLET_A",
+    "events": { "swap": {
+      "nativeInput": null,
+      "nativeOutput": { "account": "WALLET_A", "amount": "3500000000" },
+      "tokenInputs": [ { "userAccount": "WALLET_A", "mint": "MEME_1", "rawTokenAmount": { "tokenAmount": "150000000000", "decimals": 6 } } ],
+      "tokenOutputs": []
+    } } },
+  { "type": "TRANSFER", "signature": "xfer1", "timestamp": 1753905000, "feePayer": "WALLET_A", "events": {} },
+  { "type": "SWAP", "signature": "swap3", "timestamp": 1753906000,
+    "feePayer": "WALLET_A",
+    "events": { "swap": { "nativeInput": null, "nativeOutput": null, "tokenInputs": [], "tokenOutputs": [] } } }
+]

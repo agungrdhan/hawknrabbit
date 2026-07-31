@@ -18,7 +18,7 @@ export {
 } from './adapters/dexscreener.js';
 export {
   HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply,
-  parsePumpFunCreates, PUMPFUN_PROGRAM,
+  parsePumpFunCreates, PUMPFUN_PROGRAM, parseWalletSwaps, type WalletSwap,
 } from './adapters/helius.js';
 export {
   upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows,
