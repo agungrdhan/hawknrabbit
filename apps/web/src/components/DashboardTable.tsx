@@ -13,7 +13,7 @@ import { usd, ageLabel, freshness, volMc, shortCa, compactNum } from '@/lib/form
 import FilterBar from './FilterBar';
 import CompletenessPill from './CompletenessPill';
 import CopyCA from './CopyCA';
-import BubblesHover from './BubblesHover';
+import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 
 const GRID = 'grid grid-cols-[56px_2.4fr_80px_90px_60px_90px_80px_70px_70px_60px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
@@ -53,6 +53,7 @@ const col = createColumnHelper<ApiRow>();
 
 const TableRow = memo(function TableRow(props: {
   r: ApiRow; rank: number; delta: RowDelta | undefined; now: number;
+  onPreview: (ca: string) => void; onPreviewCancel: () => void;
   style: CSSProperties;
 }) {
   const { r, rank, delta, now, style } = props;
@@ -80,7 +81,7 @@ const TableRow = memo(function TableRow(props: {
           <div className="flex items-center gap-1 font-mono text-[10px] text-neutral-600">
             {shortCa(r.ca)}
             <CopyCA ca={r.ca} compact />
-            <BubblesHover ca={r.ca} />
+            <BubblesButton ca={r.ca} onPreview={props.onPreview} onPreviewCancel={props.onPreviewCancel} />
           </div>
         </div>
       </div>
@@ -118,6 +119,7 @@ const TableRow = memo(function TableRow(props: {
 export default function DashboardTable() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const { rows, deltas, total, loading, error, lastGoodAt, fetching, refresh } = useTokenPolling(filters);
+  const { requestPreview, cancelPreview, lightbox } = useBubblesLightbox();
   const [sorting, setSorting] = useState<SortingState>([{ id: 'conviction', desc: true }]);
   const parentRef = useRef<HTMLDivElement>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -222,12 +224,14 @@ export default function DashboardTable() {
               const r = sorted[vi.index]!.original;
               return (
                 <TableRow key={r.ca} r={r} rank={vi.index} delta={deltas.get(r.ca)} now={now}
+                  onPreview={requestPreview} onPreviewCancel={cancelPreview}
                   style={{ position: 'absolute', top: 0, transform: `translateY(${vi.start}px)`, height: 44 }} />
               );
             })}
           </div>
         </div>
       )}
+      {lightbox}
     </div>
   );
 }
