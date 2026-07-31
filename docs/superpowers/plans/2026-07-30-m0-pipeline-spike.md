@@ -61,7 +61,7 @@
 ### Task 1: Monorepo scaffolding + test/typecheck harness
 
 **Files:**
-- Create: `package.json`, `tsconfig.base.json`, `vitest.config.ts`, `.gitignore` (already exists — verify), `packages/core/package.json`, `packages/core/tsconfig.json`, `packages/core/src/index.ts`, `apps/workers/package.json`, `apps/workers/tsconfig.json`
+- Create: `package.json`, `tsconfig.base.json`, `tsconfig.json` (root solution file), `vitest.config.ts`, `.gitignore` (already exists — verify), `packages/core/package.json`, `packages/core/tsconfig.json`, `packages/core/src/index.ts`, `apps/workers/package.json`, `apps/workers/tsconfig.json`
 - Test: `packages/core/src/smoke.test.ts`
 
 **Interfaces:**
@@ -93,6 +93,7 @@ describe('toolchain smoke', () => {
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "typecheck": "tsc -b",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
@@ -133,14 +134,45 @@ describe('toolchain smoke', () => {
 }
 ```
 
+- [ ] **Step 3b: Create root `tsconfig.json` (solution file for `tsc -b`)**
+
+```json
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./apps/workers" }
+  ]
+}
+```
+
 - [ ] **Step 4: Create `vitest.config.ts`**
 
 ```ts
 import { defineConfig } from 'vitest/config';
 
+// Default run = UNIT tests only. Integration tests (*.integration.test.ts)
+// require a live Postgres and are excluded here; run them via
+// `npm run test:integration` (see vitest.integration.config.ts).
 export default defineConfig({
   test: {
     include: ['packages/**/*.test.ts', 'apps/**/*.test.ts'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/*.integration.test.ts'],
+    environment: 'node',
+  },
+});
+```
+
+Also create `vitest.integration.config.ts`:
+
+```ts
+import { defineConfig } from 'vitest/config';
+
+// Integration tests only — require a live Postgres (docker compose up) and
+// DATABASE_URL. Run with `npm run test:integration`.
+export default defineConfig({
+  test: {
+    include: ['packages/**/*.integration.test.ts', 'apps/**/*.integration.test.ts'],
     environment: 'node',
   },
 });
@@ -817,7 +849,12 @@ export function evaluateGates(sec: TokenSecurity, cfg: GateConfig): GateResult {
     freeze: boolGate(sec.freezeAuthorityRevoked, true),
     honeypot: boolGate(sec.honeypot, false), // favorable when honeypot === false
     supplyConcentration:
-      sec.top10HolderPct === null
+      // Treat null OR malformed input (non-finite, <0, >100) as 'unknown' —
+      // a hard gate must never read a corrupt value as favorable.
+      sec.top10HolderPct === null ||
+      !Number.isFinite(sec.top10HolderPct) ||
+      sec.top10HolderPct < 0 ||
+      sec.top10HolderPct > 100
         ? ('unknown' as GateStatus)
         : sec.top10HolderPct <= cfg.maxTop10HolderPct
           ? ('pass' as GateStatus)
@@ -1215,7 +1252,7 @@ git commit -m "feat: add DEX Screener discovery adapter with fixture-tested pars
   "result": {
     "id": "CA_SOLANA_1",
     "token_info": {
-      "supply": 1000000000,
+      "supply": 1000000000000,
       "decimals": 6,
       "mint_authority": null,
       "freeze_authority": null
@@ -1223,6 +1260,8 @@ git commit -m "feat: add DEX Screener discovery adapter with fixture-tested pars
   }
 }
 ```
+
+*Note: `supply` 1e12 with `decimals` 6 gives a `uiTotalSupply` of 1,000,000 — coherent with the largest-accounts fixture below (two holders totalling 200,000 ui = 20%).*
 
 - [ ] **Step 2: Create fixture `packages/core/test/fixtures/helius-largest.json`**
 
@@ -1342,6 +1381,15 @@ export function parseAssetAuthorities(getAssetResult: unknown): {
   return { mintAuthorityRevoked: mint, freezeAuthorityRevoked: freeze };
 }
 
+/** Pure: convert raw on-chain supply + decimals into UI (human) token units. */
+export function deriveUiSupply(
+  supply: number | null | undefined,
+  decimals: number | null | undefined,
+): number | null {
+  if (supply == null) return null;
+  return supply / Math.pow(10, decimals ?? 0);
+}
+
 interface LargestAccount { uiAmount?: number }
 
 export function computeTop10Pct(
@@ -1401,9 +1449,7 @@ export class HeliusAdapter implements Source<string, TokenSecurity> {
       const asset = await this.rpc('getAsset', { id: ca });
       const authorities = parseAssetAuthorities(asset);
       const info = (asset as { token_info?: TokenInfo } | undefined)?.token_info;
-      const decimals = info?.decimals ?? 0;
-      const uiSupply =
-        info?.supply != null ? info.supply / Math.pow(10, decimals) : null;
+      const uiSupply = deriveUiSupply(info?.supply, info?.decimals);
 
       const largest = (await this.rpc('getTokenLargestAccounts', [ca])) as {
         value?: { uiAmount?: number }[];
@@ -1427,7 +1473,7 @@ Expected: PASS (6 tests).
 
 ```ts
 export {
-  HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity,
+  HeliusAdapter, parseAssetAuthorities, computeTop10Pct, buildSecurity, deriveUiSupply,
 } from './adapters/helius.js';
 ```
 
@@ -1829,10 +1875,16 @@ export async function runDiscoveryOnce(
   for (const ca of cas) {
     const r = await adapter.fetch(ca);
     if (r.status !== 'ok') { errors++; continue; }
-    await storeRaw('dexscreener', 'tokens', ca, { ca });
-    await upsertToken(r.data.discovered);
-    await insertSnapshot(r.data.metrics, 'dexscreener');
-    processed++;
+    try {
+      await storeRaw('dexscreener', 'tokens', ca, { ca });
+      await upsertToken(r.data.discovered);
+      await insertSnapshot(r.data.metrics, 'dexscreener');
+      processed++;
+    } catch (e) {
+      // One bad write must not sink the whole batch — count and continue.
+      errors++;
+      console.error(`discovery write failed for ${ca}:`, (e as Error).message);
+    }
   }
   return { processed, errors };
 }
@@ -1869,19 +1921,26 @@ import {
 export async function runEnrichmentOnce(
   cas: string[],
   adapter: HeliusAdapter,
-): Promise<{ processed: number; gatedFail: number }> {
+): Promise<{ processed: number; gatedFail: number; errors: number }> {
   let processed = 0;
   let gatedFail = 0;
+  let errors = 0;
   for (const ca of cas) {
     const r = await adapter.fetch(ca);
     if (r.status !== 'ok') continue;
-    await storeRaw('helius', 'getAsset+largest', ca, { ca });
-    const gate = evaluateGates(r.data, DEFAULT_GATE_CONFIG);
-    await insertSafety(ca, gate, r.fetchedAt);
-    processed++;
-    if (!gate.passed) gatedFail++;
+    try {
+      await storeRaw('helius', 'getAsset+largest', ca, { ca });
+      const gate = evaluateGates(r.data, DEFAULT_GATE_CONFIG);
+      await insertSafety(ca, gate, r.fetchedAt);
+      processed++;
+      if (!gate.passed) gatedFail++;
+    } catch (e) {
+      // One bad write must not sink the whole batch — count and continue.
+      errors++;
+      console.error(`enrichment write failed for ${ca}:`, (e as Error).message);
+    }
   }
-  return { processed, gatedFail };
+  return { processed, gatedFail, errors };
 }
 
 function seedCas(): string[] {
@@ -2123,3 +2182,11 @@ git commit -m "feat: add orchestrator scheduler and inspection CLI (M0 complete)
 - **Rate limiter is built and unit-tested (Task 6) but not yet inserted into the live adapter call paths.** M0's seed-CA discovery makes a tiny, fixed number of calls per cycle — far under DEX Screener/Helius free limits — so wiring the bucket into every call is deferred to M1 (when enrichment fans out to many shortlisted tokens and rate control actually bites). The `job_state.bucket_*` columns exist now so no migration is needed later.
 - **Discovery uses a `DISCOVERY_SEED_CAS` seed list, not an automatic "brand-new pairs" firehose.** DEX Screener's keyless surface cleanly supports token lookup by address; a robust new-pair discovery feed (token-profiles polling) is a small M0/M1 follow-on. Seeding proves the full pipeline (discover → snapshot → gate → query) end-to-end, which is M0's purpose. This is noted so the reviewer knows it's a deliberate scope line, not an omission.
 - **`lpBurnedOrLocked` and `honeypot` are recorded as `unknown` in M0** (not derivable from `getAsset`/`getTokenLargestAccounts`). The gate engine handles `unknown` explicitly (Task 5). Real LP-lock and honeypot checks arrive with RugCheck/simulation in a later milestone, per spec §10.
+
+## Post-M0 whole-branch review fixes
+
+The final whole-branch review found three Important cross-cutting issues the per-task reviews missed. All fixed before merge:
+
+1. **Raw responses now store the real external body.** Tasks 7/8's original job code passed a `{ ca }` stub to `storeRaw`, defeating the table's re-scoring purpose. Fix: `DexScreenerAdapter.fetch` now returns `{ discovered, metrics, raw }` and `HeliusAdapter.fetch` returns `{ security, raw }` (raw = the actual API JSON); the discovery/enrichment jobs persist `r.data.raw`. Parser unit tests (`parseTokenPairs`, `parseAssetAuthorities`, etc.) are unaffected — they test the pure parsers, not `fetch`.
+2. **Enrichment counts adapter errors.** `runEnrichmentOnce` now does `errors++` on a `status === 'error'` adapter result instead of a silent `continue`, matching discovery's observability.
+3. **Enrichment is FK-safe standalone.** New repo fn `ensureTokenExists(ca)` = `insert({ ca }).onConflictDoNothing()` (creates a bare identity row without clobbering discovery-populated name/symbol) is called before `insertSafety`, so running enrichment before discovery no longer FK-violates.

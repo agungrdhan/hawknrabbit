@@ -1,0 +1,48 @@
+import { describe, it, expect, afterAll } from 'vitest';
+import { getDb, closeDb } from '../db/client.js';
+import { tokens, tokenSnapshots, safetyChecks } from '../db/schema.js';
+import { eq } from 'drizzle-orm';
+import { upsertToken, insertSnapshot, insertSafety } from './snapshots.js';
+import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
+
+const ca = 'INTEG_CA_1';
+const now = new Date('2026-07-30T00:00:00Z');
+
+describe('snapshots repo (requires local Postgres + migrations)', () => {
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
+    await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
+    await db.delete(tokens).where(eq(tokens.ca, ca));
+    await closeDb();
+  });
+
+  it('upserts a token idempotently', async () => {
+    await upsertToken({ ca, name: 'A', symbol: 'A', pairCreatedAt: null });
+    await upsertToken({ ca, name: 'B', symbol: 'B', pairCreatedAt: null });
+    const rows = await getDb().select().from(tokens).where(eq(tokens.ca, ca));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.symbol).toBe('B');
+  });
+
+  it('inserts a snapshot row', async () => {
+    await insertSnapshot(
+      { ca, priceUsd: 1, mcap: 2, liquidityUsd: 3, volume24h: 4, fetchedAt: now },
+      'dexscreener',
+    );
+    const rows = await getDb().select().from(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('inserts a safety row derived from the gate engine', async () => {
+    const gate = evaluateGates(
+      { ca, mintAuthorityRevoked: false, freezeAuthorityRevoked: true,
+        top10HolderPct: 10, lpBurnedOrLocked: true, honeypot: false, fetchedAt: now },
+      DEFAULT_GATE_CONFIG,
+    );
+    await insertSafety(ca, gate, now);
+    const rows = await getDb().select().from(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
+    expect(rows[0]?.passed).toBe(false);
+    expect(rows[0]?.mintRevoked).toBe('fail');
+  });
+});

@@ -1,0 +1,68 @@
+# M0 Pipeline Spike — Progress Ledger
+
+Branch: m0-pipeline-spike
+Base commit: 670143ee7b6c14351f83abbb9e76c294c61a3429
+Plan: docs/superpowers/plans/2026-07-30-m0-pipeline-spike.md
+
+## Environment
+- npm registry: reachable (unit tests runnable in-agent)
+- Docker: NOT available in-agent -> integration/live steps deferred to user
+- Helius key: not set -> live steps deferred to user
+
+## Tasks
+(not started)
+
+Task 1: complete (commits c7446f9..8a10323, review clean)
+  Minor (defer to final review): report-1 explanation misattributes why tsc -b passes (harmless); root scripts forward-declare files created in later tasks (expected).
+
+Task 2: complete (commits 8a10323..6003d25, review clean)
+  Minor (defer to final review): unused `beforeEach` import in env.test.ts (from plan sample).
+  USER-RUN DEFERRED: Task 2 Step 7 — `docker compose up -d` + confirm scanner-pg healthy (needs Docker).
+
+Task 3: complete (commits 6003d25..97110b4, review Needs-fixes -> fixed & verified)
+  Fixed (Important): default `npm test` split from integration tests (vitest.config exclude + vitest.integration.config.ts + test:integration script). Verified green in-agent.
+  Fixed (Minor): removed unused uniqueIndex import.
+  Minor (defer to final review): packages/core/tsconfig.json rootDir removed -> dist/ layout nests under dist/src (currently inert; exports point at source, dist gitignored). Revisit if apps/workers consumes core via dist.
+  USER-RUN DEFERRED: Task 3 — `npm run db:migrate` (apply migration) + `npm run test:integration` for schema.integration.test.ts (needs Postgres up).
+
+Task 4: complete (commits 97110b4..2542668, review clean)
+  Note: implementer's `git add -A` swept controller's plan/ledger edits into the task commit (harmless). Going forward controller commits bookkeeping before dispatch.
+
+Task 5: complete (commits 639a0f6..75e1e90, review clean after fix)
+  Fixed (Important): supplyConcentration gate now guards null/NaN/<0/>100 -> 'unknown' (fail-safe). +3 tests (11 gate tests total). Plan updated to match.
+  Minor (defer to final review): failReason casing 'LP...' vs lowercase others; failReasons not emitted for 'unknown' gates (by design, consumers check `complete`/gates.*).
+
+Task 6: complete (commits ac6acc6..b9982e9, review clean)
+  Minor (defer to final review): bucket tests don't cover negative-elapsed clamp (Math.max(0,...)) nor default cost=1 nor cost>capacity/fractional refill. Code correct by inspection; consider adding a regression test for the clock-rollback clamp at final review.
+
+Task 7: complete (commits 937cefa..68ef18d, review clean)
+  Minor (defer to final review): parseTokenPairs should Array.isArray-guard body.pairs (public export; caller's try/catch covers it today); num() uses lenient parseFloat; deepest-liquidity reduce untested with 2+ solana pairs. Consider hardening at final review.
+
+Task 8: complete (commits 3c56779..5e118f0, review clean after fix)
+  Fixed (Important x2): extracted pure deriveUiSupply (exported) used by fetch(); cohered helius-asset fixture (supply 1e12 -> uiSupply 1,000,000) with largest fixture (20%); added deriveUiSupply tests + end-to-end coherence test + absent-authority-key->unknown test. 11 helius tests. Plan updated.
+  Clarification: absent authority key -> 'unknown' (fail-safe) is intended; my constraint paraphrase to reviewer was imprecise. Code was already safe.
+
+Task 9: complete (commits 9c405a0..98c0df4, review clean)
+  Minor (defer to final review): `body as object` loose cast in storeRaw; pruneRawResponses not wired yet (Task 12 orchestrator wires it); integration test shares one ca sequentially.
+  USER-RUN DEFERRED: Task 9 — `npm run test:integration` for snapshots.integration.test.ts (needs Postgres up + migrations applied).
+
+Task 10: complete (commits fae7cea..ab56bc1, review clean)
+  Adjudicated (plan-mandated, accepted for M0): `as unknown as any[]` cast on raw SQL rows (Important, but inherent to raw DISTINCT ON; integration test is the guard); failed/passed each call latestSafetyByToken (double query if both needed); no passedSafetyList test. Revisit in M1 dashboard work.
+  USER-RUN DEFERRED: Task 10 — `npm run test:integration` for tokens.integration.test.ts (needs Postgres).
+
+Task 11: complete (commits c1db924..0d9b68c, review clean after fix)
+  Fixed (Important): per-CA try/catch in runDiscoveryOnce/runEnrichmentOnce so one bad write doesn't abort the batch; enrichment now returns {processed,gatedFail,errors}; added enrichment.test.ts exercising the real gate engine. Plan updated.
+  USER-RUN DEFERRED: Task 11 Step 6 live smoke — `DISCOVERY_SEED_CAS=... npm run discovery` / `npm run enrichment` (needs Postgres + HELIUS_API_KEY).
+
+Task 12: complete (commits 644f09d..0bac8b4, review clean)
+  Minor (defer to final review): tick() uses one shared try/catch for all 3 tiers (a throw in one delays others by one 5s tick); computeNextRun ignores lastRun (now+interval -> schedule drift on delayed ticks, plan-mandated); tick() runtime wiring untested (helpers tested; e2e deferred).
+
+=== ALL 12 M0 TASKS COMPLETE. Next: final whole-branch review, then finishing-a-development-branch. ===
+
+=== FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" ===
+Fixed 3 Important cross-cutting findings (commit dbb1fc6):
+  1. raw_responses now stores real API bodies (adapters return {..,raw}; jobs persist r.data.raw).
+  2. enrichment counts adapter 'error' results (was silent continue).
+  3. ensureTokenExists() (insert onConflictDoNothing) before insertSafety -> enrichment FK-safe standalone.
+6 known Minors all triaged DEFER-TO-M1 (tsconfig dist nesting; raw-SQL any-cast/double-query/passedSafetyList test; rate limiter unwired + clamp test; parseTokenPairs array guard + num() leniency; orchestrator shared try/catch + lastRun drift + tick untested; storeRaw body cast now moot).
+Final state: 12/12 tasks complete, 43/43 unit tests green, tsc -b clean. Ready to merge pending user's DB/Helius integration+live runs.

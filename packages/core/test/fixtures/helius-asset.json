@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "result": {
+    "id": "CA_SOLANA_1",
+    "token_info": {
+      "supply": 1000000000000,
+      "decimals": 6,
+      "mint_authority": null,
+      "freeze_authority": null
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "result": {
+    "context": { "slot": 1 },
+    "value": [
+      { "address": "H1", "amount": "150000000000", "decimals": 6, "uiAmount": 150000 },
+      { "address": "H2", "amount": "50000000000", "decimals": 6, "uiAmount": 50000 }
+    ]
+  }
+}

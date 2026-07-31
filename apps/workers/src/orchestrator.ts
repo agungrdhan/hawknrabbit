@@ -1,0 +1,62 @@
+import {
+  DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses,
+} from '@scanner/core';
+import { runDiscoveryOnce } from './jobs/discovery.js';
+import { runEnrichmentOnce } from './jobs/enrichment.js';
+
+export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
+  return new Date(now.getTime() + intervalMs);
+}
+
+export function dueNow(nextRun: Date | null, now: Date): boolean {
+  if (nextRun === null) return true;
+  return now.getTime() >= nextRun.getTime();
+}
+
+function seedCas(): string[] {
+  return (process.env.DISCOVERY_SEED_CAS ?? '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+const DISCOVERY_INTERVAL_MS = 90_000;   // 90s
+const ENRICHMENT_INTERVAL_MS = 600_000; // 10min
+const PRUNE_INTERVAL_MS = 3_600_000;    // 1h
+
+// Entrypoint: `npm run orchestrator`
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const env = getEnv();
+  const cas = seedCas();
+  if (cas.length === 0) { console.error('Set DISCOVERY_SEED_CAS'); process.exit(1); }
+  const dex = new DexScreenerAdapter();
+  const helius = new HeliusAdapter(env.heliusApiKey);
+
+  let nextDiscovery: Date | null = null;
+  let nextEnrichment: Date | null = null;
+  let nextPrune: Date | null = null;
+
+  console.log(`orchestrator started; ${cas.length} seed CAs`);
+  // Simple interval loop. Under PM2 in prod this becomes the single long-lived process.
+  setInterval(() => { void tick(); }, 5_000);
+
+  async function tick(): Promise<void> {
+    const now = new Date();
+    try {
+      if (dueNow(nextDiscovery, now)) {
+        const r = await runDiscoveryOnce(cas, dex);
+        console.log(new Date().toISOString(), 'discovery', r);
+        nextDiscovery = computeNextRun(now, DISCOVERY_INTERVAL_MS, now);
+      }
+      if (helius.enabled && dueNow(nextEnrichment, now)) {
+        const r = await runEnrichmentOnce(cas, helius);
+        console.log(new Date().toISOString(), 'enrichment', r);
+        nextEnrichment = computeNextRun(now, ENRICHMENT_INTERVAL_MS, now);
+      }
+      if (dueNow(nextPrune, now)) {
+        await pruneRawResponses();
+        nextPrune = computeNextRun(now, PRUNE_INTERVAL_MS, now);
+      }
+    } catch (e) {
+      console.error('tick error', (e as Error).message);
+    }
+  }
+}
