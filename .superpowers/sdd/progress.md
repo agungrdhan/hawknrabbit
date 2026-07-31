@@ -237,3 +237,8 @@ M2 Task 6: complete (commits 06fb59f..3c632d3, review clean — zero issues)
 
 M2 Task 7: complete (commits 9a1799e..bbc5e9c, review Needs-fixes -> fixed)
   Fixed (Important): wallet POST passes only supplied fields + optional validated source ('manual'|'harvest') — no clobber of source/label/tags on repeat POST; enables Task 8 harvest attribution.
+
+M2 Task 8: complete (commits 11d8571..1570d44, review clean)
+  Minor (defer): ageLabel(x,x) dead second arg in 3 spots; tag chips keyed by string (dup-tag console warning); one-off handlers lack unmount guards (codebase convention).
+
+=== ALL 8 M2 TASKS COMPLETE — 145/145 unit, 29/29 integration (live), typechecks, build green. Next: whole-branch review, live restart, PR. ===
