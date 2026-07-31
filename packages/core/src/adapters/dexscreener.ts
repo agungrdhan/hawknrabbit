@@ -20,6 +20,15 @@ interface DsPair {
   marketCap?: number;
   fdv?: number;
   pairCreatedAt?: number;
+  info?: { imageUrl?: string };
+  txns?: { h24?: { buys?: number; sells?: number } };
+}
+
+function txns24hOf(p: DsPair): number | null {
+  const buys = p.txns?.h24?.buys;
+  const sells = p.txns?.h24?.sells;
+  if (buys === undefined && sells === undefined) return null;
+  return (buys ?? 0) + (sells ?? 0);
 }
 
 function num(v: unknown): number | null {
@@ -48,6 +57,7 @@ export function parseTokenPairs(
     name: best.baseToken?.name ?? '',
     symbol: best.baseToken?.symbol ?? '',
     pairCreatedAt: best.pairCreatedAt ? new Date(best.pairCreatedAt) : null,
+    imageUrl: best.info?.imageUrl ?? null,
   };
   const metrics: TokenMetrics = {
     ca: requestedCa,
@@ -56,6 +66,7 @@ export function parseTokenPairs(
     liquidityUsd: best.liquidity?.usd ?? null,
     volume24h: best.volume?.h24 ?? null,
     fetchedAt: now,
+    txns24h: txns24hOf(best),
   };
   return ok({ discovered, metrics }, now);
 }
@@ -102,6 +113,7 @@ export function parseTokenPairsMulti(
         name: best.baseToken?.name ?? '',
         symbol: best.baseToken?.symbol ?? '',
         pairCreatedAt: best.pairCreatedAt ? new Date(best.pairCreatedAt) : null,
+        imageUrl: best.info?.imageUrl ?? null,
       },
       metrics: {
         ca,
@@ -110,6 +122,7 @@ export function parseTokenPairsMulti(
         liquidityUsd: best.liquidity?.usd ?? null,
         volume24h: best.volume?.h24 ?? null,
         fetchedAt: now,
+        txns24h: txns24hOf(best),
       },
     });
   }
