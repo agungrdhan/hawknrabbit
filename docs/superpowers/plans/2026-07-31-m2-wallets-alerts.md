@@ -366,3 +366,13 @@ Style: existing dark/dense conventions (text-xs tables, neutral palette, emerald
 
 **Deviations/notes:** `pruneRawResponses` kept as a delegating alias to avoid touching the orchestrator call site in T1 (T4/T5 touch orchestrator anyway; alias removal is cleanup for later). Momentum alert reuses the `momentum6h` SQL family but with config-driven window/threshold (`momentumBreakouts`). The controller (not agents) applies migration 0004 + seed v2 to the live DB and restarts the orchestrator at the end.
 
+## Post-M2 whole-branch review fixes (pre-live-restart)
+
+1. **(Important) Wallet ingester bounded:** poll ≤15 wallets/cycle, least-recently-polled first (rotation via cursor-update ordering) — every other Helius consumer was already bounded; this tier reverted the pattern.
+2. **(Important) Momentum guard:** `momentumBreakouts` requires `hard_fail = false` on BOTH endpoints and identical `availability` sets — alerts fire on market movement, not on data arriving (live DB showed 6 of 15 pending candidates were hard-fail-flip artifacts).
+3. **(Important) Telegram startup log:** orchestrator logs `telegram enabled|dormant(...)` once — the DoD's most likely failure mode ("set the vars, still nothing") now has a diagnostic.
+4. **(Important) Smart-money sign:** `tokenTrackedWallets` netSol flipped to net-bought (buys − sells), matching `netInflowSol24h`'s convention and the section's intent — a holding whale now reads green, not red.
+5. **(Important) Harvest honesty:** relabeled "Recent traders" (single newest-50 page — not early buyers; bounded `before`-pagination is backlog) and empty/failure states render a message instead of nothing.
+6. **(Important) PnL window labels:** UI shows "Realized (30d)"; the three unwindowed-aggregate docstrings note the `wallet_events` 30-day retention truncation.
+7. **(Minors bundled):** `storeRaw` skipped for empty tx pages (junk-row growth); PATCH `/api/wallets/[address]` validates the address (was creating phantom wallets on typo'd URLs); unacked alerts pruned at 90d; README's Telegram section documents `APP_BASE_URL` (deep links on the phone need a LAN/tunnel host); `walletTokenAggregates` + `tokenTrackedWallets` filter `active = true` (deactivating a wallet now consistently removes it from scoring inputs and smart-money display).
+
