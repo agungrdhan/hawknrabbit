@@ -45,3 +45,12 @@ export {
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
+export {
+  upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,
+  type WalletRow,
+} from './repo/wallets.js';
+export {
+  walletStats, recentWalletEvents, walletTokenAggregates, tokenTrackedWallets, recentBuyEvents,
+  harvestCandidates, rankHarvestCandidates,
+  type WalletTokenStat, type WalletEventRow, type TokenWalletAgg,
+} from './queries/wallets.js';
