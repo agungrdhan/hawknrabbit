@@ -4,6 +4,7 @@ import {
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
+import { runWalletIngestOnce } from './jobs/walletIngester.js';
 import { runScoringOnce } from './jobs/scorer.js';
 
 export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
@@ -20,10 +21,11 @@ function seedCas(): string[] {
     .split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-const DISCOVERY_INTERVAL_MS = 90_000;   // 90s
-const ENRICHMENT_INTERVAL_MS = 600_000; // 10min
-const SCORING_INTERVAL_MS = 120_000;    // 2min, after enrichment
-const PRUNE_INTERVAL_MS = 3_600_000;    // 1h
+const DISCOVERY_INTERVAL_MS = 90_000;     // 90s
+const ENRICHMENT_INTERVAL_MS = 600_000;   // 10min
+const WALLET_INGEST_INTERVAL_MS = 90_000; // 90s
+const SCORING_INTERVAL_MS = 120_000;      // 2min, after enrichment
+const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
 
 // Entrypoint: `npm run orchestrator`
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -38,6 +40,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
   let nextDiscovery: Date | null = null;
   let nextEnrichment: Date | null = null;
+  let nextWalletIngest: Date | null = null;
   let nextScoring: Date | null = null;
   let nextPrune: Date | null = null;
 
@@ -63,6 +66,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runEnrichmentOnce(targets, helius);
         console.log(new Date().toISOString(), 'enrichment', r);
         nextEnrichment = computeNextRun(now, ENRICHMENT_INTERVAL_MS, now);
+      }
+      if (helius.enabled && dueNow(nextWalletIngest, now)) {
+        const r = await runWalletIngestOnce(helius);
+        console.log(new Date().toISOString(), 'wallet-ingest', r);
+        nextWalletIngest = computeNextRun(now, WALLET_INGEST_INTERVAL_MS, now);
       }
       if (dueNow(nextScoring, now)) {
         const activeCas = await activeRefreshSet(150);
