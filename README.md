@@ -23,3 +23,26 @@ npm run typecheck && npm run typecheck:web
 ```
 
 Docs: `docs/superpowers/specs/` (architecture + M1 design), `docs/superpowers/plans/` (implementation plans).
+
+## Telegram alerts (2-minute setup)
+
+The orchestrator's alert tier (convergence / momentum / safety-break) always
+records alerts in the DB; Telegram delivery is optional and just needs two
+env vars.
+
+1. Message **@BotFather** on Telegram, send `/newbot`, follow the prompts —
+   it gives you a bot token (`123456:ABC-...`).
+2. Open a chat with your new bot and send it any message (e.g. `hi`) — bots
+   can't message you first, so this step is required once.
+3. Fetch your chat id:
+   ```bash
+   curl https://api.telegram.org/bot<TOKEN>/getUpdates
+   ```
+   Look for `"chat":{"id":<NUMBER>, ...}` in the response.
+4. Put both values in `.env`:
+   ```
+   TELEGRAM_BOT_TOKEN=<TOKEN>
+   TELEGRAM_CHAT_ID=<NUMBER>
+   ```
+5. Restart the orchestrator. The next alert tier run (every 2 minutes) will
+   push new alerts to your phone.

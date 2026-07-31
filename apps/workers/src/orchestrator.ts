@@ -1,11 +1,12 @@
 import {
   DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses, activeRefreshSet,
-  enrichmentTargets,
+  enrichmentTargets, getActiveConfig, type AlertConfig,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
 import { runScoringOnce } from './jobs/scorer.js';
+import { runAlertsOnce } from './jobs/alerter.js';
 
 export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
   return new Date(now.getTime() + intervalMs);
@@ -25,7 +26,14 @@ const DISCOVERY_INTERVAL_MS = 90_000;     // 90s
 const ENRICHMENT_INTERVAL_MS = 600_000;   // 10min
 const WALLET_INGEST_INTERVAL_MS = 90_000; // 90s
 const SCORING_INTERVAL_MS = 120_000;      // 2min, after enrichment
+const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
+
+// Task 6 formalizes `alerts` on ScoringConfig; until then, read it
+// defensively off the active config (v1 rows won't have it) and fall back.
+const FALLBACK_ALERT_CONFIG: AlertConfig = {
+  convergenceWallets: 3, convergenceWindowH: 6, momentumDelta: 20, momentumWindowH: 6,
+};
 
 // Entrypoint: `npm run orchestrator`
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -42,6 +50,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let nextEnrichment: Date | null = null;
   let nextWalletIngest: Date | null = null;
   let nextScoring: Date | null = null;
+  let nextAlerts: Date | null = null;
   let nextPrune: Date | null = null;
 
   console.log(`orchestrator started; ${cas.length} seed CAs`);
@@ -77,6 +86,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runScoringOnce(activeCas);
         console.log(new Date().toISOString(), 'scoring', r);
         nextScoring = computeNextRun(now, SCORING_INTERVAL_MS, now);
+      }
+      if (dueNow(nextAlerts, now)) {
+        const cfg = await getActiveConfig();
+        const alertCfg = (cfg as { alerts?: AlertConfig }).alerts ?? FALLBACK_ALERT_CONFIG;
+        const r = await runAlertsOnce(alertCfg);
+        console.log(new Date().toISOString(), 'alerts', r);
+        nextAlerts = computeNextRun(now, ALERTS_INTERVAL_MS, now);
       }
       if (dueNow(nextPrune, now)) {
         await pruneRawResponses();

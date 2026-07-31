@@ -54,3 +54,12 @@ export {
   harvestCandidates, rankHarvestCandidates,
   type WalletTokenStat, type WalletEventRow, type TokenWalletAgg,
 } from './queries/wallets.js';
+export { momentumBreakouts, watchlistSafetyBreaks } from './queries/alerts.js';
+export {
+  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
+  type AlertCandidate, type AlertConfig,
+} from './alerts/evaluators.js';
+export { telegramEnabled, sendTelegram } from './alerts/telegram.js';
+export {
+  insertAlerts, listAlerts, ackAlert, unreadAlertCount, type AlertRow,
+} from './repo/alerts.js';
