@@ -25,7 +25,22 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
     <main className="p-4 pb-10 max-w-3xl space-y-5">
       <Link href="/" className="text-xs text-neutral-500 hover:text-neutral-300">← back</Link>
       <header>
-        <h1 className="text-lg text-neutral-100">{row.symbol} <span className="text-neutral-500 text-sm">{row.name}</span></h1>
+        <div className="flex items-center gap-2">
+          {row.imageUrl ? (
+            <img
+              src={row.imageUrl}
+              alt=""
+              className="h-8 w-8 rounded-full flex-shrink-0"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="h-8 w-8 rounded-full bg-neutral-800 border border-neutral-700 grid place-items-center text-xs text-neutral-400 flex-shrink-0">
+              {row.symbol[0] ?? '?'}
+            </div>
+          )}
+          <h1 className="text-lg text-neutral-100">{row.symbol} <span className="text-neutral-500 text-sm">{row.name}</span></h1>
+        </div>
         <div className="flex items-center gap-2">
           <p className="text-xs text-neutral-500 break-all">{row.ca}</p>
           <CopyCA ca={row.ca} />
