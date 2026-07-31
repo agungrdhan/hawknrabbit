@@ -256,3 +256,5 @@ Env: live Postgres + M2 orchestrator + dev server RUNNING — agents don't touch
 
 M2.1 Task 1: complete (6a5a9c5..e0347a0, review Needs-fixes -> fixed & live-proven)
   Fixed (Important): imageUrl no-wipe guard now integration-tested (34/34 live); txns null semantics exact per plan. Migration 0005 APPLIED live by controller.
+
+M2.1 Task 2: complete (43d707e..da857c9, review clean — zero issues, guards re-verified live)
