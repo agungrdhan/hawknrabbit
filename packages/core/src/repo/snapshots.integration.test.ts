@@ -7,6 +7,7 @@ import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
 
 const ca = 'INTEG_CA_1';
 const ca2 = 'INTEG_CA_2';
+const caImageUrl = 'INTEG_CA_IMAGEURL';
 const now = new Date('2026-07-30T00:00:00Z');
 const walletAddr = 'INTEG_WALLET_1';
 
@@ -20,6 +21,7 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca2));
+    await db.delete(tokens).where(eq(tokens.ca, caImageUrl));
     await db.delete(walletEvents).where(eq(walletEvents.wallet, walletAddr));
     await db.delete(wallets).where(eq(wallets.address, walletAddr));
     await db.delete(alerts).where(inArray(alerts.dedupKey, [
@@ -43,6 +45,29 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.discoverySource).toBe('profile');
     expect(rows[0]?.symbol).toBe('B');
+  });
+
+  it('preserves a captured imageUrl when a later upsert carries null, and updates on non-null', async () => {
+    const caImageUrl = 'INTEG_CA_IMAGEURL';
+
+    // First upsert: set imageUrl
+    await upsertToken({ ca: caImageUrl, name: 'Token', symbol: 'TKN', pairCreatedAt: null, imageUrl: 'https://img.example/a.png' });
+    let rows = await getDb().select().from(tokens).where(eq(tokens.ca, caImageUrl));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.imageUrl).toBe('https://img.example/a.png');
+
+    // Second upsert: null imageUrl, changed symbol → imageUrl preserved
+    await upsertToken({ ca: caImageUrl, name: 'Token', symbol: 'TKN2', pairCreatedAt: null, imageUrl: null });
+    rows = await getDb().select().from(tokens).where(eq(tokens.ca, caImageUrl));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.imageUrl).toBe('https://img.example/a.png');
+    expect(rows[0]?.symbol).toBe('TKN2');
+
+    // Third upsert: new imageUrl → imageUrl updated
+    await upsertToken({ ca: caImageUrl, name: 'Token', symbol: 'TKN3', pairCreatedAt: null, imageUrl: 'https://img.example/b.png' });
+    rows = await getDb().select().from(tokens).where(eq(tokens.ca, caImageUrl));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.imageUrl).toBe('https://img.example/b.png');
   });
 
   it('inserts a snapshot row', async () => {

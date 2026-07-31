@@ -46,6 +46,14 @@ describe('parseTokenPairs', () => {
     expect(r.data.metrics.txns24h).toBeNull();
   });
 
+  it('txns24h is null when both buys and sells are explicitly null', () => {
+    const nullTxns = { pairs: [{ ...body.pairs[0], txns: { h24: { buys: null, sells: null } } }] };
+    const r = parseTokenPairs(nullTxns, 'CA_SOLANA_1', now);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.data.metrics.txns24h).toBeNull();
+  });
+
   it('ignores non-solana pairs entirely', () => {
     const ethOnly = { pairs: [body.pairs[1]] };
     const r = parseTokenPairs(ethOnly, 'CA_SOLANA_1', now);

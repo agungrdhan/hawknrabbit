@@ -25,9 +25,9 @@ interface DsPair {
 }
 
 function txns24hOf(p: DsPair): number | null {
-  const buys = p.txns?.h24?.buys;
-  const sells = p.txns?.h24?.sells;
-  if (buys === undefined && sells === undefined) return null;
+  const buys = p.txns?.h24?.buys ?? null;
+  const sells = p.txns?.h24?.sells ?? null;
+  if (buys === null && sells === null) return null;
   return (buys ?? 0) + (sells ?? 0);
 }
 
