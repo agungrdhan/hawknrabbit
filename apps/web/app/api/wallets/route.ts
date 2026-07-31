@@ -10,7 +10,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  let body: { address?: unknown; label?: unknown; tags?: unknown };
+  let body: { address?: unknown; label?: unknown; tags?: unknown; source?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -25,15 +25,15 @@ export async function POST(req: Request) {
     return new NextResponse('address must be 32-44 characters', { status: 400 });
   }
 
-  let label = '';
+  const upsert: { address: string; label?: string; tags?: string[]; source?: string } = { address };
+
   if (body.label !== undefined) {
     if (typeof body.label !== 'string' || body.label.length > 64) {
       return new NextResponse('label must be a string of at most 64 characters', { status: 400 });
     }
-    label = body.label;
+    upsert.label = body.label;
   }
 
-  let tags: string[] = [];
   if (body.tags !== undefined) {
     if (
       !Array.isArray(body.tags) ||
@@ -44,9 +44,16 @@ export async function POST(req: Request) {
         status: 400,
       });
     }
-    tags = body.tags as string[];
+    upsert.tags = body.tags as string[];
   }
 
-  await upsertWallet({ address, label, source: 'manual', tags });
+  if (body.source !== undefined) {
+    if (typeof body.source !== 'string' || (body.source !== 'manual' && body.source !== 'harvest')) {
+      return new NextResponse("source must be either 'manual' or 'harvest'", { status: 400 });
+    }
+    upsert.source = body.source;
+  }
+
+  await upsertWallet(upsert);
   return NextResponse.json({ ok: true });
 }
