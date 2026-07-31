@@ -15,7 +15,7 @@ export default function BubblesHover({ ca }: { ca: string }) {
   const [booted, setBooted] = useState(false); // iframe load event — fires cross-origin
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const url = `https://app.insightx.network/bubblemaps/solana/${ca}`;
+  const url = `https://app.insightx.network/bubblemaps/sol/${ca}`;
 
   useEffect(() => () => {
     if (openTimer.current) clearTimeout(openTimer.current);

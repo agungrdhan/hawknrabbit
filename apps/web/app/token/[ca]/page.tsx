@@ -49,7 +49,7 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
           <a href={`https://dexscreener.com/solana/${row.ca}`} target="_blank" rel="noreferrer">DEX Screener</a>
           <a href={`https://gmgn.ai/sol/token/${row.ca}`} target="_blank" rel="noreferrer">GMGN</a>
           <a href={`https://solscan.io/token/${row.ca}`} target="_blank" rel="noreferrer">Solscan</a>
-          <a href={`https://app.insightx.network/bubblemaps/solana/${row.ca}`} target="_blank" rel="noreferrer">🫧 InsightX</a>
+          <a href={`https://app.insightx.network/bubblemaps/sol/${row.ca}`} target="_blank" rel="noreferrer">🫧 InsightX</a>
         </div>
       </header>
 
