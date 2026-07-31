@@ -7,11 +7,17 @@ export interface ScoreSnapshotInput {
   volume24h: number | null;
 }
 
+export interface WalletAggInput {
+  trackedHolders: number;
+  netInflowSol24h: number;
+}
+
 export interface ScoreInput {
   snapshot: ScoreSnapshotInput;
   ageHours: number | null;
   gate: GateResult;
   narrativeScore: number | null;
+  walletAgg?: WalletAggInput | null;
 }
 
 export interface ScoreResult {
@@ -51,6 +57,22 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+/**
+ * Tracked-wallet onchain sub-score: mean of the trackedHolders tier and the
+ * (non-negative) netInflowSol24h tier. null -- not 0 -- when there is nothing
+ * to score from: no agg, no onchain tiers configured, or genuinely zero
+ * activity (0 holders AND 0 net inflow), which is "no signal" rather than
+ * "worst possible signal".
+ */
+export function onchainScore(agg: WalletAggInput | null | undefined, cfg: ScoringConfig): number | null {
+  if (agg == null) return null;
+  if (cfg.onchain == null) return null;
+  if (agg.trackedHolders === 0 && agg.netInflowSol24h === 0) return null;
+  const holdersComp = tierScore(agg.trackedHolders, cfg.onchain.holdersTiers);
+  const inflowComp = tierScore(Math.max(0, agg.netInflowSol24h), cfg.onchain.inflowTiers);
+  return (holdersComp + inflowComp) / 2;
+}
+
 export function computeScore(input: ScoreInput, cfg: ScoringConfig): ScoreResult {
   const hardFail = Object.values(input.gate.gates).includes('fail');
 
@@ -70,7 +92,11 @@ export function computeScore(input: ScoreInput, cfg: ScoringConfig): ScoreResult
   if (cfg.available.narrative && input.narrativeScore != null) {
     subScores.narrative = input.narrativeScore; availability.narrative = true;
   }
-  // onchain + community stay unavailable in v1 (cfg.available.* === false)
+  if (cfg.available.onchain) {
+    const v = onchainScore(input.walletAgg ?? null, cfg);
+    if (v !== null) { subScores.onchain = v; availability.onchain = true; }
+  }
+  // community stays unavailable until its data source lands (cfg.available.community === false)
 
   const activeKeys = ALL_KEYS.filter((k) => availability[k]);
   const availableWeightSum = activeKeys.reduce((s, k) => s + cfg.weights[k], 0);

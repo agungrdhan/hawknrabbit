@@ -12,6 +12,11 @@ export interface AlertConfig {
   momentumWindowH: number;
 }
 
+/** Canonical alert defaults -- also used as ScoringConfig.alerts on DEFAULT_V2_CONFIG. */
+export const DEFAULT_ALERT_CONFIG: AlertConfig = {
+  convergenceWallets: 3, convergenceWindowH: 6, momentumDelta: 20, momentumWindowH: 6,
+};
+
 /**
  * Distinct-wallet convergence: for each token, count DISTINCT wallets with a
  * buy whose ts falls within [now - windowH, now]. Fires when that count

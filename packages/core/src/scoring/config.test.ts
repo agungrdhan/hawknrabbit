@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_V1_CONFIG, tierScore, ageScore } from './config.js';
+import { DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, tierScore, ageScore } from './config.js';
 
 describe('config invariants', () => {
   it('DEFAULT_V1_CONFIG weights sum to 90 (five sub-scores; market is a separate multiplier)', () => {
@@ -13,6 +13,42 @@ describe('config invariants', () => {
   });
   it('market multiplier is neutral (1.0) in v1', () => {
     expect(DEFAULT_V1_CONFIG.marketMultiplier).toBe(1);
+  });
+});
+
+describe('DEFAULT_V2_CONFIG invariants', () => {
+  it('is version v2', () => {
+    expect(DEFAULT_V2_CONFIG.version).toBe('v2');
+  });
+  it('keeps the same weights and scan/structure tier data as v1', () => {
+    expect(DEFAULT_V2_CONFIG.weights).toEqual(DEFAULT_V1_CONFIG.weights);
+    expect(DEFAULT_V2_CONFIG.scan).toEqual(DEFAULT_V1_CONFIG.scan);
+    expect(DEFAULT_V2_CONFIG.structure).toEqual(DEFAULT_V1_CONFIG.structure);
+    expect(DEFAULT_V2_CONFIG.marketMultiplier).toBe(DEFAULT_V1_CONFIG.marketMultiplier);
+  });
+  it('marks onchain available (scan/structure/narrative untouched)', () => {
+    expect(DEFAULT_V2_CONFIG.available).toEqual({
+      scan: true, structure: true, narrative: true, onchain: true, community: false,
+    });
+  });
+  it('ships holders/inflow tiers, strictly descending by min', () => {
+    const desc = (t: { min: number }[]) => t.every((x, i) => i === 0 || t[i - 1]!.min > x.min);
+    expect(DEFAULT_V2_CONFIG.onchain).toBeDefined();
+    expect(desc(DEFAULT_V2_CONFIG.onchain!.holdersTiers)).toBe(true);
+    expect(desc(DEFAULT_V2_CONFIG.onchain!.inflowTiers)).toBe(true);
+    expect(tierScore(5, DEFAULT_V2_CONFIG.onchain!.holdersTiers)).toBe(100);
+    expect(tierScore(0, DEFAULT_V2_CONFIG.onchain!.holdersTiers)).toBe(0);
+    expect(tierScore(50, DEFAULT_V2_CONFIG.onchain!.inflowTiers)).toBe(100);
+    expect(tierScore(0, DEFAULT_V2_CONFIG.onchain!.inflowTiers)).toBe(20);
+  });
+  it('ships alert defaults', () => {
+    expect(DEFAULT_V2_CONFIG.alerts).toEqual({
+      convergenceWallets: 3, convergenceWindowH: 6, momentumDelta: 20, momentumWindowH: 6,
+    });
+  });
+  it('v1 config has no onchain/alerts fields but still satisfies the ScoringConfig type', () => {
+    expect(DEFAULT_V1_CONFIG.onchain).toBeUndefined();
+    expect(DEFAULT_V1_CONFIG.alerts).toBeUndefined();
   });
 });
 

@@ -1,7 +1,7 @@
 import {
   recentBuyEvents, momentumBreakouts, watchlistSafetyBreaks,
   evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
-  insertAlerts, telegramEnabled, sendTelegram,
+  insertAlerts, telegramEnabled, sendTelegram, DEFAULT_ALERT_CONFIG,
   type AlertConfig, type AlertCandidate,
   getEnv,
 } from '@scanner/core';
@@ -75,10 +75,6 @@ export async function runAlertsOnce(
 
   return { fired: newAlerts.length, delivered, errors };
 }
-
-const DEFAULT_ALERT_CONFIG: AlertConfig = {
-  convergenceWallets: 3, convergenceWindowH: 6, momentumDelta: 20, momentumWindowH: 6,
-};
 
 // Entrypoint: `npm run alerter`
 if (import.meta.url === `file://${process.argv[1]}`) {

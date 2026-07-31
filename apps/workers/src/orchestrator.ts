@@ -1,6 +1,6 @@
 import {
   DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses, activeRefreshSet,
-  enrichmentTargets, getActiveConfig, type AlertConfig,
+  enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
@@ -29,20 +29,14 @@ const SCORING_INTERVAL_MS = 120_000;      // 2min, after enrichment
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
 
-// Task 6 formalizes `alerts` on ScoringConfig; until then, read it
-// defensively off the active config (v1 rows won't have it) and fall back.
-const FALLBACK_ALERT_CONFIG: AlertConfig = {
-  convergenceWallets: 3, convergenceWindowH: 6, momentumDelta: 20, momentumWindowH: 6,
-};
-
 // Entrypoint: `npm run orchestrator`
 if (import.meta.url === `file://${process.argv[1]}`) {
   const env = getEnv();
   const cas = seedCas();
   if (cas.length === 0) console.warn('DISCOVERY_SEED_CAS not set — relying on feed discovery only');
   const { seedConfig } = await import('@scanner/core');
-  await seedConfig(); // idempotent: guarantees the active v1 config row exists (FK target for score_history)
-  console.log('config v1 ensured');
+  await seedConfig(); // idempotent: guarantees v1 (inactive) and v2 (active) config rows exist (FK target for score_history)
+  console.log('config v1/v2 ensured');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
 
@@ -89,7 +83,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       }
       if (dueNow(nextAlerts, now)) {
         const cfg = await getActiveConfig();
-        const alertCfg = (cfg as { alerts?: AlertConfig }).alerts ?? FALLBACK_ALERT_CONFIG;
+        const alertCfg = cfg.alerts ?? DEFAULT_ALERT_CONFIG;
         const r = await runAlertsOnce(alertCfg);
         console.log(new Date().toISOString(), 'alerts', r);
         nextAlerts = computeNextRun(now, ALERTS_INTERVAL_MS, now);

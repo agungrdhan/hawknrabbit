@@ -29,11 +29,11 @@ export {
 } from './queries/tokens.js';
 export { configVersions, scoreHistory, wallets, walletEvents, alerts } from './db/schema.js';
 export {
-  DEFAULT_V1_CONFIG, tierScore, ageScore,
+  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, tierScore, ageScore,
   type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
 } from './scoring/config.js';
 export {
-  computeScore, scanScore, structureScore,
+  computeScore, scanScore, structureScore, onchainScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
 } from './scoring/score.js';
 export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
@@ -57,6 +57,7 @@ export {
 export { momentumBreakouts, watchlistSafetyBreaks } from './queries/alerts.js';
 export {
   evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
+  DEFAULT_ALERT_CONFIG,
   type AlertCandidate, type AlertConfig,
 } from './alerts/evaluators.js';
 export { telegramEnabled, sendTelegram } from './alerts/telegram.js';
