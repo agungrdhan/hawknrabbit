@@ -214,3 +214,7 @@ Env: live Postgres(5432) + firehose orchestrator + dev server RUNNING — agents
 
 M2 Task 1: complete (commits 2ce4001..85baee7, review clean — zero issues)
   Migration 0004 APPLIED to live DB by controller (wallets/wallet_events/alerts tables live). Retention sweep active on next hourly prune tick.
+
+M2 Task 2: complete (commits 4f80075..c9da5e3, review clean after fix)
+  Fixed (Important, brief-inherited): parser prefers wallet-owned swap leg; skips txs whose legs all belong to others (router misattribution). +fixture cases. Plan updated.
+  Minor (defer): Number() precision on huge raw token amounts (informational field; BigInt if cost-basis ever derived from it).
