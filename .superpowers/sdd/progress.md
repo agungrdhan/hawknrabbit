@@ -194,3 +194,11 @@ M1.6 Task 4: complete (commits 1d8ffb7..193fe50, review Needs-fixes -> fixed)
   Minor (defer): FilterBar wrap-earlier squeeze in flex row.
 
 === ALL 4 M1.6 TASKS COMPLETE — 95/95 tests. Next: whole-branch review, live restart, PR. ===
+
+=== M1.6 FINAL WHOLE-BRANCH REVIEW (opus): verdict "With fixes" — all fixed (commit 30ccbfc) ===
+Fixed (Critical): orchestrator tick re-entrancy guard (jobs outlast 5s ticks under firehose).
+Fixed (Important x5): parseTokenPairsMulti filters to requested CAs (falsified-provenance/cap-bypass insert bug); per-source feed caps 15/15 (boosts no longer starved); enrichmentTargets(40) staleness-first (Helius quota bounded); pumpfun cap 20->5 + activeRefreshSet stalest-first rotation; dashboardRows scoped to active universe + raw TTL 48h + no batch raw bodies.
+Fixed (Minors): wSOL/USDC pumpfun denylist; ensureTokenExists 'unknown' provenance; empty-state text.
+LIVE VERIFICATION (controller): firehose running — 1 discovery line/90s (guard holds), intake 1-2/cycle, refresh ~40/cycle, scoring 50/cycle (40 gated), enrichment 39/10min; provenance profile 76/pumpfun 24/boost 22/seed 5; no falsely-intaken majors; raw_responses 23MB; dashboard live with 322 tracked, momentum/pills/refresh-button all working in browser.
+Deferred to M2 backlog (reviewer-sized): score_history+token_snapshots retention (~110k/190k rows/day at firehose scale); SQL filter pushdown (now necessity); "newest first" dashboard view; token-bucket wiring; constant errors:5/cycle in discovery = profiled tokens without pools yet (benign, retried; consider negative-cache).
+Final: 4/4 tasks + fix wave. 98/98 tests, typechecks, build green.
