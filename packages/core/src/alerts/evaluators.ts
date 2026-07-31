@@ -75,7 +75,7 @@ export function evaluateMomentum(
       type: 'momentum',
       tokenCa: row.tokenCa,
       dedupKey: `momentum:${row.tokenCa}:${bucket}`,
-      payload: { delta: row.momentum, windowH: cfg.momentumWindowH },
+      payload: { delta: Math.round(row.momentum * 10) / 10, windowH: cfg.momentumWindowH },
     });
   }
   return out;
