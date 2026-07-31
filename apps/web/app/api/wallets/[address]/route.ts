@@ -4,8 +4,21 @@ import { deleteWallet, setWalletActive, upsertWallet } from '@scanner/core';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function validateAddress(raw: string): { address: string } | { error: string } {
+  const address = raw.trim();
+  if (address.length < 32 || address.length > 44) {
+    return { error: 'address must be 32-44 characters' };
+  }
+  return { address };
+}
+
 export async function PATCH(req: Request, { params }: { params: Promise<{ address: string }> }) {
-  const { address } = await params;
+  const { address: rawAddress } = await params;
+  const validated = validateAddress(rawAddress);
+  if ('error' in validated) {
+    return new NextResponse(validated.error, { status: 400 });
+  }
+  const { address } = validated;
 
   let body: { label?: unknown; tags?: unknown; active?: unknown };
   try {
@@ -54,7 +67,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ addres
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ address: string }> }) {
-  const { address } = await params;
+  const { address: rawAddress } = await params;
+  const validated = validateAddress(rawAddress);
+  if ('error' in validated) {
+    return new NextResponse(validated.error, { status: 400 });
+  }
+  const { address } = validated;
+
   await deleteWallet(address);
   return NextResponse.json({ ok: true });
 }

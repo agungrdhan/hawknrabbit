@@ -67,6 +67,7 @@ export default function WalletsPanel() {
   const [harvestAmber, setHarvestAmber] = useState(false);
   const [harvesting, setHarvesting] = useState(false);
   const [candidates, setCandidates] = useState<HarvestCandidate[]>([]);
+  const [harvestEmpty, setHarvestEmpty] = useState(false);
 
   const loadWallets = useCallback(async () => {
     try {
@@ -192,6 +193,7 @@ export default function WalletsPanel() {
     e.preventDefault();
     setHarvestError('');
     setHarvestAmber(false);
+    setHarvestEmpty(false);
     setCandidates([]);
     const ca = harvestCa.trim();
     if (!ca) {
@@ -217,6 +219,7 @@ export default function WalletsPanel() {
       const data = (await res.json()) as { candidates: HarvestCandidate[] };
       setCandidates(data.candidates);
       setHarvestedCa(ca);
+      setHarvestEmpty(data.candidates.length === 0);
     } catch {
       setHarvestError('harvest failed (network)');
     } finally {
@@ -384,11 +387,11 @@ export default function WalletsPanel() {
                       ) : (
                         <div className="space-y-2">
                           <p className="text-neutral-400">
-                            Realized:{' '}
+                            Realized (30d):{' '}
                             <span className={solClass(stats?.realizedTotal ?? 0)}>
                               {(stats?.realizedTotal ?? 0).toFixed(3)} SOL
                             </span>{' '}
-                            · Win rate:{' '}
+                            · Win rate (30d):{' '}
                             {stats?.winRate == null ? '—' : `${(stats.winRate * 100).toFixed(0)}%`}
                           </p>
                           {events.length === 0 ? (
@@ -437,7 +440,7 @@ export default function WalletsPanel() {
       )}
 
       <div className="rounded border border-neutral-800 p-3 space-y-3">
-        <h2 className="text-xs uppercase text-neutral-500">Harvest early buyers</h2>
+        <h2 className="text-xs uppercase text-neutral-500">Harvest recent traders</h2>
         <form onSubmit={runHarvest} className="flex items-center gap-2 text-xs">
           <input
             value={harvestCa}
@@ -458,13 +461,18 @@ export default function WalletsPanel() {
           <p className="text-xs text-amber-400">{harvestError}</p>
         )}
         {!harvestAmber && harvestError && <p className="text-xs text-red-400">{harvestError}</p>}
+        {harvestEmpty && !harvestError && (
+          <p className="text-xs text-neutral-500">
+            No un-tracked candidates in the recent window (or the Helius lookup returned nothing).
+          </p>
+        )}
 
         {candidates.length > 0 && (
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-[11px] uppercase text-neutral-500 border-b border-neutral-800">
                 <th className="py-1 font-normal">Address</th>
-                <th className="py-1 font-normal">First buy</th>
+                <th className="py-1 font-normal">First buy (window)</th>
                 <th className="py-1 font-normal">Realized</th>
                 <th className="py-1 font-normal"></th>
               </tr>

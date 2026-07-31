@@ -44,5 +44,13 @@ env vars.
    TELEGRAM_BOT_TOKEN=<TOKEN>
    TELEGRAM_CHAT_ID=<NUMBER>
    ```
-5. Restart the orchestrator. The next alert tier run (every 2 minutes) will
+5. Set `APP_BASE_URL` in `.env` so the "open" link in each Telegram alert
+   actually resolves on your phone — the default (`http://localhost:3000`)
+   only works from the dev machine itself. Use a LAN IP (e.g.
+   `http://192.168.1.23:3000`) if your phone is on the same network, or a
+   tunnel host (ngrok, Cloudflare Tunnel, Tailscale Funnel, etc.) otherwise:
+   ```
+   APP_BASE_URL=http://192.168.1.23:3000
+   ```
+6. Restart the orchestrator. The next alert tier run (every 2 minutes) will
    push new alerts to your phone.

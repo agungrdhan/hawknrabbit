@@ -1,6 +1,6 @@
 import {
   DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses, activeRefreshSet,
-  enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG,
+  enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
@@ -37,6 +37,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { seedConfig } = await import('@scanner/core');
   await seedConfig(); // idempotent: guarantees v1 (inactive) and v2 (active) config rows exist (FK target for score_history)
   console.log('config v1/v2 ensured');
+  console.log(telegramEnabled() ? 'telegram: enabled' : 'telegram: dormant (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset — alerts stay in-app only)');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
 

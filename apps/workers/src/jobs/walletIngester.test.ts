@@ -127,4 +127,57 @@ describe('runWalletIngestOnce', () => {
     expect(res.errors).toBe(1);
     expect(res.walletsPolled).toBe(2);
   });
+
+  it('does not persist raw responses for empty transaction pages', async () => {
+    const { storeRaw, listWallets } = await import('@scanner/core');
+    vi.mocked(storeRaw).mockClear();
+    vi.mocked(listWallets).mockResolvedValueOnce([WALLET_NO_CURSOR]);
+
+    const adapter = {
+      enabled: true,
+      fetchWalletTransactions: vi.fn(async () => ok({ txs: [], raw: { fake: 'body' } }, new Date())),
+    } as any;
+
+    await runWalletIngestOnce(adapter);
+
+    expect(storeRaw).not.toHaveBeenCalled();
+  });
+
+  describe('WALLET_POLL_CAP rotation (isolated module instance -- pollOffset is module-level state)', () => {
+    it('caps polling at 15 wallets per cycle and rotates to cover the remainder on the next run', async () => {
+      vi.resetModules();
+      const { runWalletIngestOnce: freshRun } = await import('./walletIngester.js');
+      const { listWallets } = await import('@scanner/core');
+
+      const manyWallets = Array.from({ length: 20 }, (_, i) =>
+        makeWallet({ address: `ROT_W${i}`, active: true, lastProcessedSig: null }),
+      );
+      vi.mocked(listWallets).mockResolvedValue(manyWallets);
+
+      const polledPerRun: Set<string>[] = [];
+      const adapter = {
+        enabled: true,
+        fetchWalletTransactions: vi.fn(async (address: string) => {
+          polledPerRun[polledPerRun.length - 1]!.add(address);
+          return ok({ txs: [], raw: {} }, new Date());
+        }),
+      } as any;
+
+      polledPerRun.push(new Set());
+      const res1 = await freshRun(adapter);
+      expect(res1.walletsPolled).toBe(15);
+      expect(polledPerRun[0]!.size).toBe(15);
+
+      polledPerRun.push(new Set());
+      const res2 = await freshRun(adapter);
+      expect(res2.walletsPolled).toBe(15);
+      expect(polledPerRun[1]!.size).toBe(15);
+
+      // Across the two runs every wallet was covered at least once (rotation, not truncation).
+      const coveredAcrossBothRuns = new Set([...polledPerRun[0]!, ...polledPerRun[1]!]);
+      expect(coveredAcrossBothRuns.size).toBe(20);
+      // The second run's batch is not identical to the first -- it picked up the remainder.
+      expect([...polledPerRun[1]!].some((a) => !polledPerRun[0]!.has(a))).toBe(true);
+    });
+  });
 });

@@ -17,6 +17,10 @@ export interface WalletTokenStat {
  * Per-token realized P&L for a wallet, plus win rate over "decided" tokens
  * (tokens with at least one sell). winRate is null when there are no decided
  * tokens yet (nothing sold), never 0 -- 0 wins over 0 decided is undefined, not a loss.
+ *
+ * Sourced entirely from wallet_events, which the hourly prune sweep retains
+ * for 30 days (see `pruneOldRows`). These figures are a 30-day realized
+ * window, not lifetime P&L -- older buys/sells have already rolled off.
  */
 export async function walletStats(
   address: string,
@@ -66,7 +70,13 @@ export interface TokenWalletAgg {
 /**
  * Per-CA tracked-money signal: trackedHolders = wallets currently net-long the
  * token (all-time buys - sells > 0); netInflowSol24h = tracked buy-sol minus
- * sell-sol in the last 24h (positive = money flowing in).
+ * sell-sol in the last 24h (positive = money flowing in). Restricted to
+ * currently-active wallets (consistent with `recentBuyEvents` and
+ * `tokenTrackedWallets`) -- deactivating a wallet removes it from this
+ * scoring input immediately, not just from the smart-money display.
+ *
+ * "All-time" here means everything still inside the wallet_events 30-day
+ * retention window (see `pruneOldRows`), not the wallet's actual lifetime.
  */
 export async function walletTokenAggregates(cas: string[]): Promise<Map<string, TokenWalletAgg>> {
   const out = new Map<string, TokenWalletAgg>();
@@ -76,11 +86,12 @@ export async function walletTokenAggregates(cas: string[]): Promise<Map<string, 
 
   const rows = await getDb().execute(sql`
     WITH wallet_net AS (
-      SELECT token_ca, wallet,
-        SUM(CASE WHEN side = 'buy' THEN token_amount ELSE -token_amount END) AS net_amount
-      FROM wallet_events
-      WHERE token_ca IN (${inList})
-      GROUP BY token_ca, wallet
+      SELECT we.token_ca, we.wallet,
+        SUM(CASE WHEN we.side = 'buy' THEN we.token_amount ELSE -we.token_amount END) AS net_amount
+      FROM wallet_events we
+      JOIN wallets w ON w.address = we.wallet
+      WHERE we.token_ca IN (${inList}) AND w.active = true
+      GROUP BY we.token_ca, we.wallet
     ),
     holders AS (
       SELECT token_ca, COUNT(*) AS holders
@@ -89,11 +100,12 @@ export async function walletTokenAggregates(cas: string[]): Promise<Map<string, 
       GROUP BY token_ca
     ),
     inflow AS (
-      SELECT token_ca,
-        SUM(CASE WHEN side = 'buy' THEN sol_amount ELSE -sol_amount END) AS inflow
-      FROM wallet_events
-      WHERE token_ca IN (${inList}) AND ts >= now() - interval '24 hours'
-      GROUP BY token_ca
+      SELECT we.token_ca,
+        SUM(CASE WHEN we.side = 'buy' THEN we.sol_amount ELSE -we.sol_amount END) AS inflow
+      FROM wallet_events we
+      JOIN wallets w ON w.address = we.wallet
+      WHERE we.token_ca IN (${inList}) AND w.active = true AND we.ts >= now() - interval '24 hours'
+      GROUP BY we.token_ca
     )
     SELECT
       COALESCE(h.token_ca, i.token_ca) AS "tokenCa",
@@ -113,7 +125,17 @@ export async function walletTokenAggregates(cas: string[]): Promise<Map<string, 
   return out;
 }
 
-/** Tracked wallets with any history on a CA, most-recently-active first. */
+/**
+ * Active tracked wallets with any history on a CA, most-recently-active
+ * first. netSol is net SOL deployed into the token; positive = accumulated
+ * (bought more than sold), negative = distributed (sold more than bought).
+ * Restricted to currently-active wallets (consistent with `recentBuyEvents`
+ * and `walletTokenAggregates`) -- deactivating a wallet drops it from the
+ * smart-money display immediately.
+ *
+ * "Any history" means whatever's still inside the wallet_events 30-day
+ * retention window (see `pruneOldRows`) -- not the wallet's full lifetime on this CA.
+ */
 export async function tokenTrackedWallets(
   ca: string,
 ): Promise<{ wallet: string; label: string; netSol: number; lastTs: Date }[]> {
@@ -121,11 +143,11 @@ export async function tokenTrackedWallets(
     SELECT
       we.wallet AS wallet,
       w.label AS label,
-      COALESCE(SUM(CASE WHEN we.side = 'sell' THEN we.sol_amount ELSE -we.sol_amount END), 0) AS "netSol",
+      COALESCE(SUM(CASE WHEN we.side = 'buy' THEN we.sol_amount ELSE -we.sol_amount END), 0) AS "netSol",
       MAX(we.ts) AS "lastTs"
     FROM wallet_events we
     JOIN wallets w ON w.address = we.wallet
-    WHERE we.token_ca = ${ca}
+    WHERE we.token_ca = ${ca} AND w.active = true
     GROUP BY we.wallet, w.label
     ORDER BY "lastTs" DESC
   `);
@@ -165,6 +187,11 @@ export async function recentBuyEvents(
  * wallet addresses to exclude, group per-wallet, compute firstBuyTs (earliest buy)
  * and realizedSol (sells - buys) over the fetched window, then rank earliest-buyer
  * first (tie-break: highest realized profit), capped.
+ *
+ * "Earliest buyer" is relative to whatever window the caller fetched -- see
+ * harvestCandidates below, which currently passes a single newest-50-swaps
+ * page. This ranks recent traders, not necessarily the token's lifetime-
+ * earliest buyers.
  */
 export function rankHarvestCandidates(
   swaps: WalletSwap[],
@@ -202,11 +229,16 @@ export function rankHarvestCandidates(
 }
 
 /**
- * Early-buyer harvest scan for a token: pulls the mint's own enhanced SWAP history
- * (the Helius addresses/{X}/transactions endpoint works for any address, mint or
- * wallet), reconstructs each tx's wallet-owned swap leg via its feePayer, and ranks
- * un-tracked wallets by earliest entry / best realized profit. [] (no throw) when
- * Helius is disabled or the fetch fails.
+ * Recent-trader harvest scan for a token: pulls a single page (newest 50 swaps) of
+ * the mint's own enhanced SWAP history (the Helius addresses/{X}/transactions
+ * endpoint works for any address, mint or wallet), reconstructs each tx's
+ * wallet-owned swap leg via its feePayer, and ranks un-tracked wallets by earliest
+ * entry / best realized profit within that page. [] (no throw) when Helius is
+ * disabled or the fetch fails.
+ *
+ * Honesty note: this is "recent traders", not the token's lifetime-earliest
+ * buyers -- a single 50-swap page from a busy mint may not reach back to launch
+ * at all. Paginating further back is future work (see rankHarvestCandidates).
  */
 export async function harvestCandidates(
   ca: string,

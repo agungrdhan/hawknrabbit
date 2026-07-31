@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
 import { wallets, walletEvents } from '../db/schema.js';
-import { walletStats, walletTokenAggregates, recentBuyEvents } from './wallets.js';
+import { walletStats, walletTokenAggregates, recentBuyEvents, tokenTrackedWallets } from './wallets.js';
 import {
   upsertWallet,
   insertWalletEvents,
@@ -14,12 +14,18 @@ import {
 const WALLET_ACTIVE = 'WQ_WALLET_ACTIVE';
 const WALLET_INACTIVE = 'WQ_WALLET_INACTIVE';
 const WALLET_NO_SELLS = 'WQ_WALLET_NO_SELLS';
+// Dedicated to the tokenTrackedWallets test below -- kept separate from WALLET_ACTIVE /
+// WALLET_INACTIVE so its events don't bleed into the walletStats assertions above, which
+// sum realizedSol/winRate across every token those two wallets have touched.
+const WALLET_TRACKED_ACTIVE = 'WQ_WALLET_TRACKED_ACTIVE';
+const WALLET_TRACKED_INACTIVE = 'WQ_WALLET_TRACKED_INACTIVE';
 
 const CA_DECIDED = 'WQ_CA_DECIDED';   // has a sell -> "decided" for winRate
 const CA_UNDECIDED = 'WQ_CA_UNDECIDED'; // buy only -> not decided
 const CA_HOLDERS = 'WQ_CA_HOLDERS';
 const CA_INFLOW = 'WQ_CA_INFLOW';
 const CA_BUY_WINDOW = 'WQ_CA_BUY_WINDOW';
+const CA_TRACKED_NET_BUY = 'WQ_CA_TRACKED_NET_BUY';
 
 // Repo function test keys
 const ITEST_W_UP = 'ITEST_W_UP';
@@ -37,6 +43,8 @@ describe('wallet queries (requires local Postgres + migrations)', () => {
       { address: WALLET_ACTIVE, label: 'active', source: 'manual', active: true },
       { address: WALLET_INACTIVE, label: 'inactive', source: 'manual', active: false },
       { address: WALLET_NO_SELLS, label: 'no-sells', source: 'manual', active: true },
+      { address: WALLET_TRACKED_ACTIVE, label: 'tracked-active', source: 'manual', active: true },
+      { address: WALLET_TRACKED_INACTIVE, label: 'tracked-inactive', source: 'manual', active: false },
     ]);
 
     await db.insert(walletEvents).values([
@@ -66,12 +74,26 @@ describe('wallet queries (requires local Postgres + migrations)', () => {
       // recentBuyEvents: active-only filter on CA_BUY_WINDOW, both within window.
       { wallet: WALLET_ACTIVE, tokenCa: CA_BUY_WINDOW, ts: hoursAgo(1), side: 'buy', solAmount: 1, tokenAmount: 10, txSig: 'WQ_SIG_10' },
       { wallet: WALLET_INACTIVE, tokenCa: CA_BUY_WINDOW, ts: hoursAgo(1), side: 'buy', solAmount: 1, tokenAmount: 10, txSig: 'WQ_SIG_11' },
+
+      // tokenTrackedWallets: net-bought sign + active-only filter on CA_TRACKED_NET_BUY.
+      // Uses dedicated wallets (not WALLET_ACTIVE/WALLET_INACTIVE) so this doesn't perturb
+      // the walletStats sums above.
+      // WALLET_TRACKED_ACTIVE buys 5, sells 2 -> netSol = +3 (net accumulated, positive).
+      { wallet: WALLET_TRACKED_ACTIVE, tokenCa: CA_TRACKED_NET_BUY, ts: hoursAgo(2), side: 'buy', solAmount: 5, tokenAmount: 20, txSig: 'WQ_SIG_12' },
+      { wallet: WALLET_TRACKED_ACTIVE, tokenCa: CA_TRACKED_NET_BUY, ts: hoursAgo(1), side: 'sell', solAmount: 2, tokenAmount: 8, txSig: 'WQ_SIG_13' },
+      // WALLET_TRACKED_INACTIVE has history here too, but must be excluded entirely -- inactive
+      // wallets drop out of the smart-money display and scoring inputs, not just net-position filtering.
+      { wallet: WALLET_TRACKED_INACTIVE, tokenCa: CA_TRACKED_NET_BUY, ts: hoursAgo(1), side: 'buy', solAmount: 10, tokenAmount: 40, txSig: 'WQ_SIG_14' },
     ]);
   });
 
   afterAll(async () => {
     const db = getDb();
-    const addrs = [WALLET_ACTIVE, WALLET_INACTIVE, WALLET_NO_SELLS, ITEST_W_UP, ITEST_W_DEDUPE, ITEST_W_ACTIVE, ITEST_W_DELETE];
+    const addrs = [
+      WALLET_ACTIVE, WALLET_INACTIVE, WALLET_NO_SELLS,
+      WALLET_TRACKED_ACTIVE, WALLET_TRACKED_INACTIVE,
+      ITEST_W_UP, ITEST_W_DEDUPE, ITEST_W_ACTIVE, ITEST_W_DELETE,
+    ];
     // Delete events first to satisfy FK constraint, then wallets
     await db.delete(walletEvents).where(inArray(walletEvents.wallet, addrs));
     await db.delete(wallets).where(inArray(wallets.address, addrs));
@@ -114,6 +136,15 @@ describe('wallet queries (requires local Postgres + migrations)', () => {
   it('walletTokenAggregates: empty input returns an empty map with no query', async () => {
     const agg = await walletTokenAggregates([]);
     expect(agg.size).toBe(0);
+  });
+
+  it('tokenTrackedWallets: netSol is net-bought (positive = accumulating) and excludes inactive wallets', async () => {
+    const rows = await tokenTrackedWallets(CA_TRACKED_NET_BUY);
+    const active = rows.find((r) => r.wallet === WALLET_TRACKED_ACTIVE);
+    expect(active).toBeDefined();
+    // bought 5, sold 2 -> net-bought = +3, not the pre-fix "net-sold" -3.
+    expect(active!.netSol).toBeCloseTo(3);
+    expect(rows.some((r) => r.wallet === WALLET_TRACKED_INACTIVE)).toBe(false);
   });
 
   it('recentBuyEvents only includes buys from active wallets', async () => {

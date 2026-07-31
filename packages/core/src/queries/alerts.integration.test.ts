@@ -11,6 +11,8 @@ const CONFIG_VERSION = 'ITEST_ALERTS_V1';
 const CA_MOMENTUM_UP = 'ITEST_ALERT_CA_MOMENTUM_UP';     // 2 rows, big delta -> fires
 const CA_MOMENTUM_FLAT = 'ITEST_ALERT_CA_MOMENTUM_FLAT'; // 2 rows, small delta -> excluded
 const CA_MOMENTUM_SINGLE = 'ITEST_ALERT_CA_MOMENTUM_SINGLE'; // 1 row in window -> excluded (no delta to compute)
+const CA_MOMENTUM_HARD_FAIL = 'ITEST_ALERT_CA_MOMENTUM_HARD_FAIL'; // big delta, but oldest row hard-failed -> excluded
+const CA_MOMENTUM_AVAILABILITY_SHIFT = 'ITEST_ALERT_CA_MOMENTUM_AVAIL_SHIFT'; // big delta, but availability changed -> excluded
 
 const CA_SAFETY_BREAK = 'ITEST_ALERT_CA_SAFETY_BREAK';     // watchlisted, pass -> fail transition
 const CA_SAFETY_ALWAYS_FAILED = 'ITEST_ALERT_CA_ALWAYS_FAILED'; // watchlisted, fail -> fail (no transition)
@@ -18,17 +20,23 @@ const CA_SAFETY_NOT_WATCHLISTED = 'ITEST_ALERT_CA_NOT_WATCHLISTED'; // pass -> f
 
 const ALL_CAS = [
   CA_MOMENTUM_UP, CA_MOMENTUM_FLAT, CA_MOMENTUM_SINGLE,
+  CA_MOMENTUM_HARD_FAIL, CA_MOMENTUM_AVAILABILITY_SHIFT,
   CA_SAFETY_BREAK, CA_SAFETY_ALWAYS_FAILED, CA_SAFETY_NOT_WATCHLISTED,
 ];
 
 const now = new Date();
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
 
-function scoreRow(tokenCa: string, ts: Date, conviction: number) {
+function scoreRow(
+  tokenCa: string,
+  ts: Date,
+  conviction: number,
+  overrides: { hardFail?: boolean; availability?: object } = {},
+) {
   return {
     tokenCa, ts, conviction,
-    subScores: {}, availability: {}, completeness: {}, gates: {},
-    marketMultiplier: 1, hardFail: false, configVersion: CONFIG_VERSION,
+    subScores: {}, availability: overrides.availability ?? {}, completeness: {}, gates: {},
+    marketMultiplier: 1, hardFail: overrides.hardFail ?? false, configVersion: CONFIG_VERSION,
   };
 }
 
@@ -58,6 +66,13 @@ describe('alert queries + repo (requires local Postgres + migrations)', () => {
       scoreRow(CA_MOMENTUM_FLAT, hoursAgo(5), 50),
       scoreRow(CA_MOMENTUM_FLAT, hoursAgo(1), 55), // delta = 5, below threshold
       scoreRow(CA_MOMENTUM_SINGLE, hoursAgo(1), 90), // only 1 row in window
+      // oldest row hard-failed; latest didn't -- delta clears minDelta but must still be excluded.
+      scoreRow(CA_MOMENTUM_HARD_FAIL, hoursAgo(5), 30, { hardFail: true }),
+      scoreRow(CA_MOMENTUM_HARD_FAIL, hoursAgo(1), 60, { hardFail: false }),
+      // availability changed between the two rows -- the delta reflects more sub-scores
+      // coming online, not real momentum -- must still be excluded.
+      scoreRow(CA_MOMENTUM_AVAILABILITY_SHIFT, hoursAgo(5), 30, { availability: { social: false } }),
+      scoreRow(CA_MOMENTUM_AVAILABILITY_SHIFT, hoursAgo(1), 60, { availability: { social: true } }),
     ]);
 
     await db.insert(safetyChecks).values([
@@ -89,6 +104,18 @@ describe('alert queries + repo (requires local Postgres + migrations)', () => {
     expect(byCa.get(CA_MOMENTUM_UP)).toBeCloseTo(30);
     expect(byCa.has(CA_MOMENTUM_FLAT)).toBe(false);
     expect(byCa.has(CA_MOMENTUM_SINGLE)).toBe(false);
+  });
+
+  it('momentumBreakouts: excludes a token whose oldest-in-window row hard-failed, even with a qualifying delta', async () => {
+    const rows = await momentumBreakouts(6, 20);
+    const cas = rows.map((r) => r.tokenCa);
+    expect(cas).not.toContain(CA_MOMENTUM_HARD_FAIL);
+  });
+
+  it('momentumBreakouts: excludes a token whose availability shifted between the two rows, even with a qualifying delta', async () => {
+    const rows = await momentumBreakouts(6, 20);
+    const cas = rows.map((r) => r.tokenCa);
+    expect(cas).not.toContain(CA_MOMENTUM_AVAILABILITY_SHIFT);
   });
 
   it('watchlistSafetyBreaks: only the watchlisted pass->fail transition is returned', async () => {

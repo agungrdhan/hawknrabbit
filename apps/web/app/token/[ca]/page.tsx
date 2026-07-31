@@ -87,7 +87,7 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
             <thead>
               <tr className="text-left text-[11px] uppercase text-neutral-500 border-b border-neutral-800">
                 <th className="py-1 font-normal">Wallet</th>
-                <th className="py-1 font-normal">Net SOL</th>
+                <th className="py-1 font-normal">Net bought</th>
                 <th className="py-1 font-normal">Last activity</th>
               </tr>
             </thead>
