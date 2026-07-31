@@ -262,3 +262,4 @@ M2.1 Task 2: complete (43d707e..da857c9, review clean — zero issues, guards re
 M2.1 Task 3: complete (2474344..6799353, review clean)
   Minor (defer): compactNum 999999->"1000.0K" (spec-formula artifact); skeleton rows still 30px vs 44px real rows.
 === ALL 3 M2.1 TASKS COMPLETE — 157/157 unit, 35/35 integration (live). Whole-branch check = live visual verification (mini-milestone; per-task reviews covered cross-boundary naming). ===
+LIVE VERIFIED: thumbnails (real CDN images + letter fallbacks), CA snippet + copy CA per row, Txns column (compact nums), whale column (0s pre-wallets), 44px rows, 927 tracked. Migration 0005 applied; orchestrator + dev server restarted on M2.1 code; 401 tokens with images within 2 refresh cycles.
