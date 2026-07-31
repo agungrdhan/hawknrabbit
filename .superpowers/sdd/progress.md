@@ -224,3 +224,6 @@ M2 Task 3: complete (commits b9ac6b7..b600ee4, review Needs-fixes -> fixed & LIV
   Fixed (PRODUCT BUG, caught by controller live run): ANY(${array}) binding rejected by postgres.js -> parameterized IN list via sql.join. Integration suite 24/24 against live DB.
   Fixed (test bugs): winRate seed math (2/3 correct, query was right); tags [] default.
   Lesson: interface-driven tasks + live DB available -> controller runs integration suite immediately after review.
+
+M2 Task 4: complete (commits 43483ee..7a49377, review clean)
+  Minor (defer): walletsPolled/errors overlap on insert-failure (spec-literal; comment if metrics feed a dashboard).
