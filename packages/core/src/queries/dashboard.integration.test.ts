@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks } from '../db/schema.js';
+import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { dashboardRows, tokenDetail } from './dashboard.js';
 import { insertScore } from '../repo/scores.js';
@@ -12,19 +12,27 @@ import type { GateResult } from '../scoring/gates.js';
 
 const ca = 'DASH_CA_1';
 const ts = new Date('2026-07-30T00:00:00Z');
+const walletAddr = 'ITEST_WALLET_DASH_1';
+const walletTxSig = 'ITEST_SIG_DASH_1';
 
 describe('dashboard queries (requires Postgres + migrations)', () => {
   beforeAll(async () => {
     await seedConfig();
     const db = getDb();
+    await db.delete(walletEvents).where(eq(walletEvents.txSig, walletTxSig));
+    await db.delete(wallets).where(eq(wallets.address, walletAddr));
     await db.delete(tokens).where(eq(tokens.ca, ca));
-    await db.insert(tokens).values({ ca, name: 'Dash', symbol: 'DSH' });
+    await db.insert(tokens).values({ ca, name: 'Dash', symbol: 'DSH', imageUrl: 'https://img.example/dash.png' });
     await db.insert(tokenSnapshots).values({
-      tokenCa: ca, ts, priceUsd: 1, mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000, source: 'dexscreener',
+      tokenCa: ca, ts, priceUsd: 1, mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000, txns24h: 200, source: 'dexscreener',
     });
     await db.insert(safetyChecks).values({
       tokenCa: ca, ts, lpLockedOrBurned: 'unknown', mintRevoked: 'pass', freezeRevoked: 'pass',
       honeypot: 'unknown', supplyConcentration: 'pass', top10HolderPct: 10, passed: false, failReasons: [],
+    });
+    await db.insert(wallets).values({ address: walletAddr, label: 'itest wallet', active: true });
+    await db.insert(walletEvents).values({
+      wallet: walletAddr, tokenCa: ca, ts, side: 'buy', solAmount: 1, tokenAmount: 100, txSig: walletTxSig,
     });
     const r = computeScore(
       { snapshot: { mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000 }, ageHours: 24,
@@ -37,6 +45,9 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
 
   afterAll(async () => {
     const db = getDb();
+    // FK-safe order: wallet_events references wallets, so events go first.
+    await db.delete(walletEvents).where(eq(walletEvents.txSig, walletTxSig));
+    await db.delete(wallets).where(eq(wallets.address, walletAddr));
     await db.delete(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
     // score_history has FK to tokens; delete via cascade-safe order handled by test DB or manual:
@@ -51,6 +62,14 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     expect(row!.conviction).toBe(90);
     expect(row!.mcap).toBe(1_000_000);
     expect(row!.safetyPassed).toBe(false);
+  });
+
+  it('round-trips imageUrl, txns24h, and counts active tracked wallets', async () => {
+    const row = await tokenDetail(ca);
+    expect(row).not.toBeNull();
+    expect(row!.imageUrl).toBe('https://img.example/dash.png');
+    expect(row!.txns24h).toBe(200);
+    expect(row!.trackedWallets).toBe(1);
   });
 
   it('dashboardRows includes the token ordered by conviction', async () => {
