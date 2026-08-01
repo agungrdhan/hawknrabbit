@@ -21,6 +21,9 @@ export {
   parsePumpFunCreates, PUMPFUN_PROGRAM, parseWalletSwaps, type WalletSwap,
 } from './adapters/helius.js';
 export {
+  BirdeyeAdapter, parseTokenOverview, type BirdeyeTokenOverviewResult,
+} from './adapters/birdeye.js';
+export {
   upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows,
   ensureTokenExists,
 } from './repo/snapshots.js';

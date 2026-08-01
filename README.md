@@ -14,6 +14,14 @@ DISCOVERY_SEED_CAS=<mint1>,<mint2> npm run orchestrator   # discovery 90s / enri
 npm run dev:web             # dashboard at http://localhost:3000 (login with APP_PASSWORD)
 ```
 
+### Birdeye (holder counts)
+
+Optional: set `BIRDEYE_API_KEY` in `.env` (free tier signup at
+https://birdeye.so) to enable the holder-count sampler used for accumulation
+detection. Without it the adapter stays dormant (feature just doesn't run —
+no errors). At the default sampler settings (15 calls/cycle, 60min cycle)
+this uses ~360 calls/day, within the free-tier daily budget.
+
 ## Tests
 
 ```bash
