@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples } from '../db/schema.js';
+import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks } from '../db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
 import { dashboardRows, tokenDetail, holderSamplerTargets } from './dashboard.js';
 import { insertScore } from '../repo/scores.js';
@@ -23,6 +23,7 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     const db = getDb();
     await db.delete(walletEvents).where(eq(walletEvents.txSig, walletTxSig));
     await db.delete(wallets).where(eq(wallets.address, walletAddr));
+    await db.delete(accumulationChecks).where(eq(accumulationChecks.tokenCa, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca));
     await db.insert(tokens).values({ ca, name: 'Dash', symbol: 'DSH', imageUrl: 'https://img.example/dash.png' });
     await db.insert(tokenSnapshots).values({
@@ -35,6 +36,11 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     await db.insert(wallets).values({ address: walletAddr, label: 'itest wallet', active: true });
     await db.insert(walletEvents).values({
       wallet: walletAddr, tokenCa: ca, ts, side: 'buy', solAmount: 1, tokenAmount: 100, txSig: walletTxSig,
+    });
+    await db.insert(accumulationChecks).values({
+      tokenCa: ca, ts, status: 'accumulation',
+      conditions: { price: { met: true, strong: false, detail: 'itest' } },
+      redFlags: [], windowH: 24,
     });
     const r = computeScore(
       { snapshot: { mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000 }, ageHours: 24,
@@ -50,6 +56,7 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     // FK-safe order: wallet_events references wallets, so events go first.
     await db.delete(walletEvents).where(eq(walletEvents.txSig, walletTxSig));
     await db.delete(wallets).where(eq(wallets.address, walletAddr));
+    await db.delete(accumulationChecks).where(eq(accumulationChecks.tokenCa, ca));
     await db.delete(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
     // score_history has FK to tokens; delete via cascade-safe order handled by test DB or manual:
@@ -72,6 +79,12 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     expect(row!.imageUrl).toBe('https://img.example/dash.png');
     expect(row!.txns24h).toBe(200);
     expect(row!.trackedWallets).toBe(1);
+  });
+
+  it('round-trips accumStatus from the latest accumulation_checks row', async () => {
+    const row = await tokenDetail(ca);
+    expect(row).not.toBeNull();
+    expect(row!.accumStatus).toBe('accumulation');
   });
 
   it('dashboardRows includes the token ordered by conviction', async () => {

@@ -14,6 +14,7 @@ export interface DashboardRow {
   hardFail: boolean | null;
   safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
+  accumStatus: string | null;
 }
 
 // Correlated-subquery joins: latest snapshot, latest score, latest safety per token.
@@ -31,7 +32,8 @@ const BASE = sql`
     sc.hard_fail AS "hardFail",
     sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons", sf.top10_holder_pct AS "top10HolderPct",
     sf.ts AS "safetyTs",
-    tw.n AS "trackedWallets"
+    tw.n AS "trackedWallets",
+    ac.status AS "accumStatus"
   FROM tokens t
   LEFT JOIN LATERAL (
     SELECT * FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1
@@ -52,6 +54,9 @@ const BASE = sql`
     JOIN wallets w ON w.address = e.wallet AND w.active = true
     WHERE e.token_ca = t.ca
   ) tw ON true
+  LEFT JOIN LATERAL (
+    SELECT a.status FROM accumulation_checks a WHERE a.token_ca = t.ca ORDER BY a.ts DESC LIMIT 1
+  ) ac ON true
 `;
 
 function mapRow(r: any): DashboardRow {
