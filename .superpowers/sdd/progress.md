@@ -300,3 +300,8 @@ M2.2 Task 4: committed (61230a6..37c01b3) — opus review verdict: "Approved wit
     D. Wash-trading baseline = leave-one-out mean (undisclosed implementer choice; statistically better than plain window-avg but different from design wording) — ratify?
   Remaining tasks: 5 (detector job/tier + alert), 6 (queries/API), 7 (UI). Then whole-branch review, migration/seed v3 = seed already? (v3 seed committed in Task 4 but NOT YET applied live — controller must npm run db:seed after fixes), orchestrator restart, PR (stacked on #7).
 M2.2 Task 3 addendum: LIVE-VERIFIED after controller restart — first unpaced cycle hit free-tier 1rps (13/15 errors); added 1.1s pacing + first-error-reason logging (commit on branch); paced cycle: sampled 15, errors 0. Holder data flowing (17 samples, 4..7157 holders). Orchestrator now on M2.2 branch code; v3 config seeded active at startup.
+
+M2.2 Task 4: COMPLETE (61230a6..6dc309b, opus review + user ratifications + fix wave re-verified zero-issues)
+  User ratified: deep-dump cap (strong dd in [50,65]); liquidity stable-or-increasing (growth passes, strong when >=0); topWalletSells unused v1; leave-one-out wash baseline.
+  Fixes: buyers.strong decorrelated (strongBuysGrowthPct 50); minSamples.recent 3 gate; distributionSellMult 4; extreme-concentration red flag (top10>=30 veto); minors (met&& guard, insufficient() factory, v3 log, windowing contract comment).
+  Config v3 blob RE-SEEDED live with new fields. 239/239 unit.
