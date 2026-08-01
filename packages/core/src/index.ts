@@ -56,7 +56,7 @@ export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
 export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
 export {
-  dashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
+  dashboardRows, accumDashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
   enrichmentTargets, holderSamplerTargets,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
@@ -65,6 +65,9 @@ export {
   latestAccumulationCheck,
   type AccumRow,
 } from './queries/accumulation.js';
+export {
+  tokenSeries, sparklines, type SeriesPoint, type TokenSeries,
+} from './queries/series.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,

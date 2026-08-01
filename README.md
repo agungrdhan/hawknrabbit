@@ -2,6 +2,19 @@
 
 Solana-first research scanner: discovery → snapshots → hard safety gates → conviction scoring → dashboard. Research signals, not financial advice.
 
+## Features
+
+- Discovery → snapshotting → hard safety gates (LP lock, mint/freeze authority, honeypot, bundled/sniper supply) → 0–100 conviction score across the 7-stage research framework.
+- Wallet tracking with convergence / momentum / safety-break alerts, delivered to Telegram.
+- Accumulation detection (holder growth + smart-wallet inflow while price stays flat), surfaced as a status pill on each token.
+- `Accum ≥` filter (server-side — flagged tokens surface even outside the top-200 window).
+- History charts from own DB: divergence hero (price vs holders vs smart inflow), conviction, liquidity/volume — 24h/7d/14d.
+- 24h price sparklines per row.
+
+### M3 — accum filter + history charts
+
+The dashboard, series API, and per-row sparklines all read from the scanner's own snapshot history (never a third-party chart embed) — see `docs/superpowers/specs/2026-08-01-m3-accum-filter-charts-design.md`. The sparkline bucket count is a deliberate knob: `sparklines(cas, hours, buckets)` in `packages/core/src/queries/series.ts` defaults to 30 buckets; if the dashboard's 20s poll grows a server-side p95 past ~500ms, drop it to 15 — that's the documented first remedy before touching anything else in the poll path.
+
 ## Quickstart
 
 ```bash

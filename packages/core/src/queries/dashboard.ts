@@ -83,6 +83,34 @@ export async function dashboardRows(limit = 200): Promise<DashboardRow[]> {
   return (rows as unknown as any[]).map(mapRow);
 }
 
+/**
+ * Accum-mode dashboard: EVERY active-universe token whose latest accumulation status
+ * ranks >= `min` — deliberately NOT capped to the top-200-by-conviction window, because
+ * accumulating tokens are usually low-attention tokens that live outside it (the whole
+ * point of the filter). Bounded in practice by the detector band (tens of rows).
+ * Rank: watch=1 < accumulation=2 < high_confidence=3.
+ */
+export async function accumDashboardRows(
+  min: 'watch' | 'accumulation' | 'high_confidence',
+): Promise<DashboardRow[]> {
+  const minRank = { watch: 1, accumulation: 2, high_confidence: 3 }[min];
+  const rows = await getDb().execute(
+    sql`${BASE}
+      WHERE (t.watchlist = true
+         OR EXISTS (SELECT 1 FROM token_snapshots sx
+                    WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours'))
+        AND CASE ac.status
+              WHEN 'watch' THEN 1 WHEN 'accumulation' THEN 2 WHEN 'high_confidence' THEN 3
+              ELSE 0 END >= ${minRank}
+      ORDER BY CASE ac.status
+              WHEN 'watch' THEN 1 WHEN 'accumulation' THEN 2 WHEN 'high_confidence' THEN 3
+              ELSE 0 END DESC,
+        sc.conviction DESC NULLS LAST
+      LIMIT 500`,
+  );
+  return (rows as unknown as any[]).map(mapRow);
+}
+
 export async function countTokens(): Promise<number> {
   const rows = await getDb().execute(sql`SELECT count(*)::int AS n FROM tokens`);
   return ((rows as unknown as any[])[0]?.n as number) ?? 0;

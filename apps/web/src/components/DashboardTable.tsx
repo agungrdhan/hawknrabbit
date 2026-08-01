@@ -15,8 +15,9 @@ import CompletenessPill from './CompletenessPill';
 import AccumPill from './AccumPill';
 import CopyCA from './CopyCA';
 import BubblesButton, { useBubblesLightbox } from './BubblesHover';
+import Sparkline from './Sparkline';
 
-const GRID = 'grid grid-cols-[56px_2.4fr_80px_90px_60px_90px_80px_70px_70px_60px_56px_60px_100px_90px] gap-x-2 px-2 items-center';
+const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_80px_70px_70px_60px_56px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
 
@@ -86,6 +87,7 @@ const TableRow = memo(function TableRow(props: {
           </div>
         </div>
       </div>
+      <div><Sparkline values={r.spark} dir={r.sparkDir} /></div>
       <div className={`${r.conviction != null && r.conviction >= 60 ? 'text-emerald-400' : 'text-neutral-300'} ${deltaClass(delta?.convictionDelta, now, delta?.changedAt)}`}>
         {r.conviction != null ? r.conviction.toFixed(0) : '—'}
       </div>
@@ -158,6 +160,7 @@ export default function DashboardTable() {
   const headers: { id: string; label: string; sortable: boolean }[] = [
     { id: 'rank', label: '#', sortable: false },
     { id: 'symbol', label: 'Token', sortable: true },
+    { id: 'spark', label: '24h', sortable: false },
     { id: 'conviction', label: 'Conviction', sortable: true },
     { id: 'momentum6h', label: 'Δ6h', sortable: true },
     { id: 'complete', label: 'Complete', sortable: false },
@@ -212,6 +215,13 @@ export default function DashboardTable() {
           {Array.from({ length: 10 }, (_, i) => (
             <div key={i} className="h-[30px] rounded bg-neutral-900 animate-pulse" />
           ))}
+        </div>
+      ) : rows.length === 0 && !error && filters.accumMin !== 'any' ? (
+        <div className="py-16 text-center text-sm text-neutral-500">
+          No tokens at this accumulation level yet.
+          <p className="mt-1 text-xs text-neutral-600">
+            The detector flags accumulation/watch as data accumulates — try Watch, or Any to clear.
+          </p>
         </div>
       ) : rows.length === 0 && !error ? (
         <div className="py-16 text-center text-sm text-neutral-500">

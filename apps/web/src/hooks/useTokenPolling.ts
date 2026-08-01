@@ -13,6 +13,7 @@ export interface ApiRow {
   safetyPassed: boolean | null; hardFail: boolean | null; failReasons: string[]; safetyTs: string | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
+  spark: number[] | null; sparkDir: 'up' | 'down' | 'flat' | null;
 }
 
 export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
