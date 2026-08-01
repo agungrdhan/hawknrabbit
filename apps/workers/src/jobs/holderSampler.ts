@@ -17,14 +17,20 @@ export async function runHolderSampleOnce(
 
   let sampled = 0;
   let errors = 0;
+  let firstErrorReason: string | null = null;
 
   const targets = await holderSamplerTargets(cfg.capPerCycle, cfg.mcapMin, cfg.mcapMax);
 
-  for (const ca of targets) {
+  for (let i = 0; i < targets.length; i++) {
+    const ca = targets[i]!;
+    // Birdeye free tier allows ~1 req/s — pace sequential calls or most of the
+    // batch 429s (observed live: 13/15 errors unpaced).
+    if (i > 0) await new Promise((res) => setTimeout(res, 1_100));
     try {
       const r = await birdeye.fetchTokenOverview(ca);
       if (r.status !== 'ok') {
         errors++;
+        if (!firstErrorReason) firstErrorReason = r.reason;
         continue;
       }
       const { holders, raw } = r.data;
@@ -43,6 +49,9 @@ export async function runHolderSampleOnce(
     }
   }
 
+  if (errors > 0 && firstErrorReason) {
+    console.warn(`holder-sample: ${errors} errors this cycle (first: ${firstErrorReason})`);
+  }
   return { sampled, errors };
 }
 
