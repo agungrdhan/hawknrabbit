@@ -71,12 +71,16 @@ describe('tokenSeries / sparklines (requires Postgres + migrations)', () => {
     expect(e.smartInflow).toEqual([]);
   });
 
-  it('smartInflow is cumulative net SOL: buy 2 − sell 0.5 + buy 1 ⇒ last value 2.5', async () => {
+  it('smartInflow is cumulative net SOL, starting at 0 at window start: buy 2 − sell 0.5 + buy 1 ⇒ last value 2.5', async () => {
     const s = await tokenSeries(CA, 24);
-    expect(s.smartInflow.length).toBe(3); // 3 events in 3 distinct buckets
-    expect(s.smartInflow[0]![1]).toBeCloseTo(2);
-    expect(s.smartInflow[1]![1]).toBeCloseTo(1.5);
-    expect(s.smartInflow[2]![1]).toBeCloseTo(2.5);
+    expect(s.smartInflow.length).toBe(4); // leading [startMs, 0] + 3 events in 3 distinct buckets
+    expect(s.smartInflow[0]![1]).toBeCloseTo(0);
+    const start = Date.now() - 24 * h;
+    expect(s.smartInflow[0]![0]).toBeGreaterThan(start - 60_000);
+    expect(s.smartInflow[0]![0]).toBeLessThan(start + 60_000);
+    expect(s.smartInflow[1]![1]).toBeCloseTo(2);
+    expect(s.smartInflow[2]![1]).toBeCloseTo(1.5);
+    expect(s.smartInflow[3]![1]).toBeCloseTo(2.5);
   });
 
   it('unknown CA returns all-empty series (no throw)', async () => {

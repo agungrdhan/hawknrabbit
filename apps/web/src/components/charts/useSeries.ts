@@ -13,6 +13,7 @@ export function useSeries(ca: string, hours: Hours) {
   const [data, setData] = useState<TokenSeries | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -28,7 +29,7 @@ export function useSeries(ca: string, hours: Hours) {
       .catch((e) => { if (alive && (e as Error).name !== 'AbortError') setError((e as Error).message); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; ctl.abort(); };
-  }, [ca, hours]);
+  }, [ca, hours, retryNonce]);
 
-  return { data, error, loading };
+  return { data, error, loading, retry: () => setRetryNonce((n) => n + 1) };
 }

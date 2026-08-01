@@ -65,11 +65,15 @@ export async function tokenSeries(ca: string, hours: number, buckets = 300): Pro
   ]);
 
   // cumulative sum in JS: per-bucket net -> running total from window start
+  const inflowArr = inflowRows as unknown as any[];
   let acc = 0;
-  const smartInflow: SeriesPoint[] = (inflowRows as unknown as any[]).map((r) => {
+  const smartInflow: SeriesPoint[] = inflowArr.map((r) => {
     acc += Number(r.v);
     return [Math.round(startMs + (Number(r.b) + 0.5) * bucketSec * 1000), acc];
   });
+  // spec: smartInflow starts at 0 at window start, so a single-event token
+  // doesn't render as an invisible one-point Area.
+  if (inflowArr.length > 0) smartInflow.unshift([startMs, 0]);
 
   return {
     hours,

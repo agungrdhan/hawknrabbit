@@ -41,7 +41,7 @@ function ChartShell(props: { title: string; height: number; children: React.Reac
 
 export default function TokenCharts(props: { ca: string; accumStatus: string | null }) {
   const [hours, setHours] = useState<Hours>(24);
-  const { data, error, loading } = useSeries(props.ca, hours);
+  const { data, error, loading, retry } = useSeries(props.ca, hours);
 
   return (
     <div className="space-y-3">
@@ -62,7 +62,15 @@ export default function TokenCharts(props: { ca: string; accumStatus: string | n
         </div>
       </div>
 
-      {error && <div className="rounded border border-red-900 bg-red-950/60 px-3 py-1.5 text-xs text-red-300">{error}</div>}
+      {error && (
+        <div className="flex items-center gap-2 rounded border border-red-900 bg-red-950/60 px-3 py-1.5 text-xs text-red-300">
+          <span>{error}</span>
+          <button onClick={retry}
+            className="rounded border border-red-800 px-1.5 py-0.5 text-red-300 hover:border-red-600 hover:text-red-100">
+            retry
+          </button>
+        </div>
+      )}
       {loading && !data && <div className="h-64 animate-pulse rounded bg-neutral-900" />}
       {data && (
         <div className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
@@ -85,14 +93,27 @@ function HeroChart({ data, hours }: { data: TokenSeries; hours: Hours }) {
           <XAxis dataKey="ts" type="number" domain={['dataMin', 'dataMax']} scale="time"
             tickFormatter={(t) => fmtTime(t, hours)} stroke={C.text} fontSize={10} />
           <YAxis yAxisId="price" orientation="left" stroke={C.price} fontSize={10} width={52}
+            domain={['auto', 'auto']}
             tickFormatter={(v) => v >= 0.01 ? v.toFixed(2) : v.toExponential(0)} />
-          <YAxis yAxisId="holders" orientation="right" stroke={C.holders} fontSize={10} width={40} />
+          <YAxis yAxisId="holders" orientation="right" stroke={C.holders} fontSize={10} width={40}
+            domain={['auto', 'auto']} />
           <YAxis yAxisId="inflow" orientation="right" hide />
           <Tooltip
             contentStyle={{ background: C.tip, border: '1px solid #333', fontSize: 11 }}
             labelFormatter={(t) => new Date(t as number).toLocaleString()}
           />
-          <Legend wrapperStyle={{ fontSize: 11 }} />
+          <Legend wrapperStyle={{ fontSize: 11 }} formatter={(value, entry) => {
+            const emptyByKey: Record<string, boolean> = {
+              price: data.price.length === 0,
+              holders: data.holders.length === 0,
+              inflow: data.smartInflow.length === 0,
+            };
+            const key = typeof entry.dataKey === 'string' ? entry.dataKey : undefined;
+            const isEmpty = key ? emptyByKey[key] === true : false;
+            return isEmpty
+              ? <span className="text-neutral-600">{value} — no data yet</span>
+              : <span>{value}</span>;
+          }} />
           <Line yAxisId="price" dataKey="price" name="price $" stroke={C.price} dot={false} connectNulls strokeWidth={1.5} />
           <Line yAxisId="holders" dataKey="holders" name="holders" stroke={C.holders} dot={false} connectNulls strokeWidth={1.5} />
           <Area yAxisId="inflow" dataKey="inflow" name="smart inflow (SOL)" stroke={C.inflow}
