@@ -1,6 +1,6 @@
 import {
   DexScreenerAdapter, HeliusAdapter, upsertToken, insertSnapshot, storeRaw, getEnv,
-  activeRefreshSet, filterUnknownCas,
+  activeRefreshSet, filterUnknownCas, markRefreshAttempts,
 } from '@scanner/core';
 
 const FEED_INTAKE_CAP_PER_SOURCE = 15;
@@ -50,9 +50,10 @@ export async function runDiscoveryOnce(opts: {
   for (const c of candidates) if (!bySource.has(c.ca)) bySource.set(c.ca, c.source);
   const unknown = await filterUnknownCas([...bySource.keys()]);
 
+  let firstIntakeError: string | null = null;
   for (const ca of unknown) {
     const r = await dex.fetch(ca);
-    if (r.status !== 'ok') { errors++; continue; }
+    if (r.status !== 'ok') { errors++; firstIntakeError ??= r.reason; continue; }
     try {
       await storeRaw('dexscreener', 'tokens', ca, r.data.raw);
       await upsertToken(r.data.discovered, bySource.get(ca) ?? 'seed');
@@ -67,9 +68,17 @@ export async function runDiscoveryOnce(opts: {
   // ---- refresh: known active set, batched ----
   const justTaken = new Set(unknown);
   const active = (await activeRefreshSet(REFRESH_CAP)).filter((ca) => !justTaken.has(ca));
+  // stamped before fetching: an attempt rotates the CA to the back of the refresh
+  // queue whether or not DEX Screener still lists it (dead tokens must not clog the head)
+  await markRefreshAttempts(active);
+  let firstBatchError: string | null = null;
   for (const group of chunk(active, BATCH_CHUNK)) {
     const r = await dex.fetchBatch(group);
-    if (r.status !== 'ok') { errors++; continue; }
+    if (r.status !== 'ok') {
+      errors++;
+      firstBatchError ??= r.reason;
+      continue;
+    }
     try {
       // batch bodies are fat and re-fetchable; not stored to raw_responses (feed + single-CA raws still are)
       for (const [, { discovered, metrics }] of r.data.map) {
@@ -82,6 +91,10 @@ export async function runDiscoveryOnce(opts: {
       console.error('discovery refresh batch failed:', (e as Error).message);
     }
   }
+
+  // one line per cycle, not per CA/chunk: enough to diagnose a systemic failure without log spam
+  if (firstIntakeError) console.error('discovery intake first error:', firstIntakeError);
+  if (firstBatchError) console.error('discovery refresh first error:', firstBatchError);
 
   return { intakeNew, refreshed, errors };
 }

@@ -3,7 +3,8 @@ import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
 import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks } from '../db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
-import { dashboardRows, tokenDetail, holderSamplerTargets } from './dashboard.js';
+import { dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet } from './dashboard.js';
+import { markRefreshAttempts } from '../repo/snapshots.js';
 import { insertScore } from '../repo/scores.js';
 import { seedConfig } from '../db/seed.js';
 import { computeScore } from '../scoring/score.js';
@@ -192,5 +193,58 @@ describe('holderSamplerTargets (requires Postgres + migrations)', () => {
   it('clamps and respects the cap', async () => {
     const targets = await holderSamplerTargets(1, MCAP_MIN, MCAP_MAX);
     expect(targets.length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('activeRefreshSet rotation (requires Postgres + migrations)', () => {
+  // Dead tokens (delisted from DEX Screener) never earn a new snapshot. If the set
+  // rotates on last *successful* snapshot they stay maximally stale and permanently
+  // clog the capped head, starving live tokens. Rotation must key on last *attempt*.
+  const CA_DEAD = 'ITEST_ROT_DEAD_1'; // stalest snapshot, but attempted moments ago
+  const CA_LIVE = 'ITEST_ROT_LIVE_1'; // fresh snapshot, attempted hours ago
+  const CA_NEW = 'ITEST_ROT_NEW_1';   // never attempted
+  const ALL = [CA_DEAD, CA_LIVE, CA_NEW];
+  const h = 3600_000;
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    // watchlisted so all three sort into the capped head even on a shared DB
+    await db.insert(tokens).values([
+      { ca: CA_DEAD, watchlist: true, lastRefreshAt: new Date(Date.now() - 60_000) },
+      { ca: CA_LIVE, watchlist: true, lastRefreshAt: new Date(Date.now() - 2 * h) },
+      { ca: CA_NEW, watchlist: true, lastRefreshAt: null },
+    ]);
+    await db.insert(tokenSnapshots).values([
+      { tokenCa: CA_DEAD, ts: new Date(Date.now() - 20 * h), source: 'dexscreener' },
+      { tokenCa: CA_LIVE, ts: new Date(Date.now() - 1 * h), source: 'dexscreener' },
+      { tokenCa: CA_NEW, ts: new Date(Date.now() - 0.5 * h), source: 'dexscreener' },
+    ]);
+  });
+
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await closeDb();
+  });
+
+  it('rotates by last refresh attempt: never-attempted first, just-attempted last', async () => {
+    const set = await activeRefreshSet(1000);
+    const iDead = set.indexOf(CA_DEAD);
+    const iLive = set.indexOf(CA_LIVE);
+    const iNew = set.indexOf(CA_NEW);
+    expect(iDead).toBeGreaterThanOrEqual(0);
+    expect(iLive).toBeGreaterThanOrEqual(0);
+    expect(iNew).toBeGreaterThanOrEqual(0);
+    expect(iNew).toBeLessThan(iLive);  // NULLS FIRST: fresh discoveries refresh promptly
+    expect(iLive).toBeLessThan(iDead); // dead token just attempted goes to the back
+  });
+
+  it('markRefreshAttempts stamps last_refresh_at', async () => {
+    await markRefreshAttempts([CA_NEW]);
+    const [row] = await getDb().select().from(tokens).where(eq(tokens.ca, CA_NEW));
+    expect(row!.lastRefreshAt).not.toBeNull();
   });
 });

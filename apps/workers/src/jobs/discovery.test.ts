@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { runDiscoveryOnce } from './discovery.js';
-import { ok, err } from '@scanner/core';
+import { ok, err, markRefreshAttempts } from '@scanner/core';
 
 vi.mock('@scanner/core', async (orig) => {
   const actual = await orig<typeof import('@scanner/core')>();
@@ -11,6 +11,7 @@ vi.mock('@scanner/core', async (orig) => {
     storeRaw: vi.fn(async () => {}),
     activeRefreshSet: vi.fn(async () => ['KNOWN_1']),
     filterUnknownCas: vi.fn(async (cas: string[]) => cas.filter((c) => c !== 'KNOWN_1')),
+    markRefreshAttempts: vi.fn(async () => {}),
   };
 });
 
@@ -36,6 +37,8 @@ describe('runDiscoveryOnce (firehose)', () => {
     expect(res.refreshed).toBe(1);        // KNOWN_1 via batch
     expect(res.errors).toBe(0);
     expect(dex.fetchBatch).toHaveBeenCalledWith(['KNOWN_1']);
+    // rotation fairness: every attempted CA is stamped, even if the batch yields nothing
+    expect(vi.mocked(markRefreshAttempts)).toHaveBeenCalledWith(['KNOWN_1']);
   });
 
   it('counts feed errors but keeps going; pump.fun skipped when helius disabled', async () => {

@@ -1,0 +1,1 @@
+ALTER TABLE "tokens" ADD COLUMN "last_refresh_at" timestamp with time zone;

@@ -14,6 +14,10 @@ export const tokens = pgTable('tokens', {
   narrativeScore: doublePrecision('narrative_score'),
   discoverySource: text('discovery_source').notNull().default('seed'),
   imageUrl: text('image_url'),
+  // last time discovery *attempted* a refresh (stamped even when DEX Screener returns
+  // no pairs). The refresh set rotates on this, not on last successful snapshot —
+  // otherwise dead tokens stay maximally stale and permanently clog the capped head.
+  lastRefreshAt: timestamp('last_refresh_at', { withTimezone: true }),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {
