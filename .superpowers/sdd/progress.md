@@ -310,3 +310,6 @@ M2.2 Task 5: complete (6299587..f9e6464, review clean; live integration 55/55)
   Minor (defer to whole-branch): netInflowSol fixed-24h vs windowH split untested with windowH!=24 (coincide at default 24h; doc-commented); stale alerter test comment (2-of-3 -> 2-of-4).
 
 M2.2 Task 6: complete (7dd8b09..005ed96, review clean — zero issues; live integration 56/56)
+
+M2.2 Task 7: complete (204ce7e..4f58663, review clean)
+=== ALL 7 M2.2 TASKS COMPLETE — 252/252 unit, 56/56 integration (live), typechecks, build green. Next: whole-branch review, restart services, browser verify, PR. ===
