@@ -1,12 +1,13 @@
-import { tokenDetail, tokenTrackedWallets } from '@scanner/core';
+import { tokenDetail, tokenTrackedWallets, latestAccumulationCheck } from '@scanner/core';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import GateChecklist from '@/components/GateChecklist';
 import NarrativeForm from '@/components/NarrativeForm';
 import CopyCA from '@/components/CopyCA';
 import CompletenessPill from '@/components/CompletenessPill';
+import AccumPill from '@/components/AccumPill';
 import BubblemapsEmbed from '@/components/BubblemapsEmbed';
-import { usd, ageLabel } from '@/lib/format';
+import { usd, ageLabel, freshness } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,10 +15,50 @@ function shortAddr(a: string): string {
   return a.length <= 12 ? a : `${a.slice(0, 5)}…${a.slice(-5)}`;
 }
 
+type ConditionKey = 'price' | 'holders' | 'buyers' | 'netBuy' | 'topWallets' | 'liquidity';
+interface AccumCondition { met: boolean; strong: boolean; detail: string }
+
+const CONDITION_ORDER: ConditionKey[] = ['price', 'holders', 'buyers', 'netBuy', 'topWallets', 'liquidity'];
+const CONDITION_LABELS: Record<ConditionKey, string> = {
+  price: 'Price (consolidation/higher lows after dump)',
+  holders: 'Holder growth',
+  buyers: 'Unique buyers (proxy)',
+  netBuy: 'Net buy pressure',
+  topWallets: 'Top wallets not dumping',
+  liquidity: 'Liquidity stable/increasing',
+};
+const STATUS_LABEL: Record<string, string> = {
+  none: 'No accumulation signal',
+  watch: 'Watching (4–5 conditions met, no red flags)',
+  accumulation: 'Accumulation detected (all 6 conditions met)',
+  high_confidence: 'High-confidence accumulation',
+};
+
+function isAccumCondition(x: unknown): x is AccumCondition {
+  return !!x && typeof x === 'object'
+    && typeof (x as Record<string, unknown>).met === 'boolean'
+    && typeof (x as Record<string, unknown>).strong === 'boolean'
+    && typeof (x as Record<string, unknown>).detail === 'string';
+}
+
+/** Defends against malformed/legacy `conditions` jsonb — a shape mismatch renders a fallback
+ *  instead of crashing the page. */
+function validConditions(c: unknown): Record<ConditionKey, AccumCondition> | null {
+  if (!c || typeof c !== 'object') return null;
+  const obj = c as Record<string, unknown>;
+  for (const k of CONDITION_ORDER) {
+    if (!isAccumCondition(obj[k])) return null;
+  }
+  return obj as Record<ConditionKey, AccumCondition>;
+}
+
 export default async function TokenPage({ params }: { params: Promise<{ ca: string }> }) {
   const { ca } = await params;
-  const [row, trackedWallets] = await Promise.all([tokenDetail(ca), tokenTrackedWallets(ca)]);
+  const [row, trackedWallets, accumCheck] = await Promise.all([
+    tokenDetail(ca), tokenTrackedWallets(ca), latestAccumulationCheck(ca),
+  ]);
   if (!row) notFound();
+  const accumConditions = accumCheck ? validConditions(accumCheck.conditions) : null;
   const subs = (row.subScores ?? {}) as Record<string, number>;
   const completeness = row.completeness as { active: number; total: number; pending?: string[] } | null;
 
@@ -85,6 +126,50 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
         <h2 className="text-xs uppercase text-neutral-500 mb-2">Safety gates (stage 4)</h2>
         <GateChecklist gates={row.gates as Record<string, string> | null} top10={row.top10HolderPct} />
         {row.failReasons.length > 0 && <p className="mt-2 text-xs text-red-400">Failed: {row.failReasons.join('; ')}</p>}
+      </section>
+
+      <section className="rounded border border-neutral-800 p-3">
+        <h2 className="text-xs uppercase text-neutral-500 mb-2">Accumulation (detection rules)</h2>
+        {!accumCheck ? (
+          <p className="text-xs text-neutral-500">No accumulation check yet (needs holder samples + price history).</p>
+        ) : (
+          <>
+            <div className="flex items-center gap-2 mb-2">
+              <AccumPill status={accumCheck.status} />
+              <span className="text-xs text-neutral-400">{STATUS_LABEL[accumCheck.status] ?? accumCheck.status}</span>
+              <span className="text-xs text-neutral-600">· checked {freshness(accumCheck.ts.toISOString()).label}</span>
+            </div>
+            {accumConditions ? (
+              <ul className="text-xs space-y-1">
+                {CONDITION_ORDER.map((k) => {
+                  const c = accumConditions[k];
+                  const glyph = c.met && c.strong ? '✓✓' : c.met ? '✓' : '·';
+                  return (
+                    <li key={k} className="flex justify-between gap-3">
+                      <span className="flex items-center gap-1.5 flex-shrink-0">
+                        <span className={c.met ? 'text-emerald-400' : 'text-neutral-500'}>{glyph}</span>
+                        {CONDITION_LABELS[k]}
+                      </span>
+                      <span className="text-neutral-500 text-right">{c.detail}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-xs text-neutral-600">Condition data for this check is malformed — skipping detail.</p>
+            )}
+            {accumCheck.redFlags.length > 0 && (
+              <ul className="mt-2 text-xs space-y-0.5">
+                {accumCheck.redFlags.map((f, i) => (
+                  <li key={i} className="text-red-400">🚩 {f}</li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-2 text-xs text-neutral-600">
+              buyers = buys rising + holders rising (proxy — unique buyers not available keyless) · &apos;insufficient data&apos; means the window lacks samples, never a guess.
+            </p>
+          </>
+        )}
       </section>
 
       <BubblemapsEmbed ca={row.ca} />
