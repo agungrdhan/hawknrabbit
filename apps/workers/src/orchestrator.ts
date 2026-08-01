@@ -30,6 +30,9 @@ const ENRICHMENT_INTERVAL_MS = 600_000;   // 10min
 const WALLET_INGEST_INTERVAL_MS = 90_000; // 90s
 const SCORING_INTERVAL_MS = 120_000;      // 2min, after enrichment
 const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
+// ^ coupled to recentAccumTransitions()'s 30-minute freshness bound: raising this
+//   interval past 30min would make every check look stale and silently stop all
+//   accumulation alerts. Adjust both together (see queries/accumulation.ts).
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
 

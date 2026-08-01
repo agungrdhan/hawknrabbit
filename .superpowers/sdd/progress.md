@@ -313,3 +313,7 @@ M2.2 Task 6: complete (7dd8b09..005ed96, review clean — zero issues; live inte
 
 M2.2 Task 7: complete (204ce7e..4f58663, review clean)
 === ALL 7 M2.2 TASKS COMPLETE — 252/252 unit, 56/56 integration (live), typechecks, build green. Next: whole-branch review, restart services, browser verify, PR. ===
+
+M2.2 whole-branch review (opus): 3 Important + minors -> fix wave 419fd24 -> re-verified RESOLVED, Ready to merge. Residual: ACCUM_INTERVAL_MS coupling comment added by controller. Deferred kept: dead exports (latestAccumStatuses/latestHolderSampleAges), tick try/catch pattern, netBuy/buyers rolling-counter annotation.
+Live verify (2026-08-01): orchestrator restarted on final code (task b3oiu6y52) — v3 active, birdeye enabled, holder-sample {15,0}, accum-detector {checked:19, flagged:0, errors:0} (matches reviewer prediction: all none, ~half extreme-concentration flags, netBuy insufficient — honesty, not failure). Dev server restarted (serverId eaab46e1). Browser: 14-col dashboard w/ Accum column OK; token detail Accumulation section renders 6 conditions + red flag + proxy footer OK.
+NOTE (out of scope, investigate separately): system-wide snapshot refresh yield collapsed ~1500/hr -> ~50/hr; binding constraint on netBuy ever having 3 fresh points. Discovery batch-refresh path (M1.6), untouched by M2.2.
