@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dashboardRows, accumDashboardRows, countTokens } from '@scanner/core';
+import { dashboardRows, accumDashboardRows, countTokens, sparklines } from '@scanner/core';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,5 +42,13 @@ export async function GET(req: Request) {
     return true;
   });
 
-  return NextResponse.json({ rows: filtered, total, serverTime: new Date().toISOString() });
+  const sparkMap = await sparklines(filtered.map((r) => r.ca));
+  const withSpark = filtered.map((r) => {
+    const spark = sparkMap.get(r.ca) ?? null;
+    const sparkDir = !spark || spark.length < 2 ? null
+      : spark[spark.length - 1]! > spark[0]! ? 'up'
+      : spark[spark.length - 1]! < spark[0]! ? 'down' : 'flat';
+    return { ...r, spark, sparkDir };
+  });
+  return NextResponse.json({ rows: withSpark, total, serverTime: new Date().toISOString() });
 }

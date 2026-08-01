@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 // `npm run test:integration` (see vitest.integration.config.ts).
 export default defineConfig({
   test: {
-    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts'],
+    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'apps/**/*.test.tsx'],
     exclude: ['**/node_modules/**', '**/dist/**', '**/*.integration.test.ts'],
     environment: 'node',
   },
