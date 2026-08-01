@@ -1,9 +1,14 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, alerts } from '../db/schema.js';
+import {
+  tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, alerts,
+  holderSamples, accumulationChecks,
+} from '../db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
 import { upsertToken, insertSnapshot, insertSafety, pruneOldRows } from './snapshots.js';
+import { insertHolderSample, insertAccumulationCheck, latestHolderSampleAges } from './accumulation.js';
 import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
+import type { AccumulationResult, AccumCondition } from '../scoring/accumulation.js';
 
 const ca = 'INTEG_CA_1';
 const ca2 = 'INTEG_CA_2';
@@ -12,6 +17,8 @@ const now = new Date('2026-07-30T00:00:00Z');
 const walletAddr = 'INTEG_WALLET_1';
 
 const CA_PRUNE_ALERTS = 'INTEG_CA_PRUNE_ALERTS';
+const CA_ACCUM_1 = 'INTEG_CA_ACCUM_1';
+const CA_ACCUM_2 = 'INTEG_CA_ACCUM_2';
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
 describe('snapshots repo (requires local Postgres + migrations)', () => {
@@ -27,6 +34,8 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     await db.delete(alerts).where(inArray(alerts.dedupKey, [
       'PRUNE_ACKED_OLD', 'PRUNE_ACKED_RECENT', 'PRUNE_UNACKED_OLD', 'PRUNE_UNACKED_MID', 'PRUNE_UNACKED_RECENT',
     ]));
+    await db.delete(holderSamples).where(inArray(holderSamples.tokenCa, [CA_ACCUM_1, CA_ACCUM_2]));
+    await db.delete(accumulationChecks).where(inArray(accumulationChecks.tokenCa, [CA_ACCUM_1, CA_ACCUM_2]));
     await closeDb();
   });
 
@@ -139,5 +148,67 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     const keys = remaining.map((r) => r.dedupKey).sort();
 
     expect(keys).toEqual(['PRUNE_ACKED_RECENT', 'PRUNE_UNACKED_MID', 'PRUNE_UNACKED_RECENT'].sort());
+  });
+
+  it('inserts a snapshot with buys24h/sells24h', async () => {
+    await insertSnapshot(
+      { ca, priceUsd: 1, mcap: 2, liquidityUsd: 3, volume24h: 4, fetchedAt: now, buys24h: 120, sells24h: 80 },
+      'dexscreener',
+    );
+    const rows = await getDb()
+      .select()
+      .from(tokenSnapshots)
+      .where(eq(tokenSnapshots.tokenCa, ca));
+    const row = rows.find((r) => r.buys24h === 120);
+    expect(row?.buys24h).toBe(120);
+    expect(row?.sells24h).toBe(80);
+  });
+
+  it('insertHolderSample: appends without dedup; latestHolderSampleAges maps latest ts per CA', async () => {
+    await insertHolderSample(CA_ACCUM_1, 100);
+    await insertHolderSample(CA_ACCUM_1, 105);
+    await insertHolderSample(CA_ACCUM_2, 50);
+
+    const rows = await getDb().select().from(holderSamples).where(eq(holderSamples.tokenCa, CA_ACCUM_1));
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.holders).sort()).toEqual([100, 105]);
+
+    const ages = await latestHolderSampleAges([CA_ACCUM_1, CA_ACCUM_2, 'INTEG_CA_UNSAMPLED']);
+    expect(ages.has(CA_ACCUM_1)).toBe(true);
+    expect(ages.has(CA_ACCUM_2)).toBe(true);
+    expect(ages.has('INTEG_CA_UNSAMPLED')).toBe(false);
+  });
+
+  it('latestHolderSampleAges: empty input returns an empty Map without querying', async () => {
+    const ages = await latestHolderSampleAges([]);
+    expect(ages.size).toBe(0);
+  });
+
+  it('insertAccumulationCheck: round-trips status/conditions/redFlags', async () => {
+    const unmet: AccumCondition = { met: false, strong: false, detail: 'insufficient data' };
+    const result: AccumulationResult = {
+      status: 'watch',
+      conditions: {
+        price: { met: true, strong: false, detail: 'ok' },
+        holders: unmet,
+        buyers: unmet,
+        netBuy: unmet,
+        topWallets: unmet,
+        liquidity: unmet,
+      },
+      redFlags: ['thin_liquidity'],
+      metCount: 1,
+    };
+    await insertAccumulationCheck(CA_ACCUM_1, result, 24);
+
+    const rows = await getDb()
+      .select()
+      .from(accumulationChecks)
+      .where(eq(accumulationChecks.tokenCa, CA_ACCUM_1));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe('watch');
+    expect(rows[0]?.conditions).toEqual(result.conditions);
+    expect(rows[0]?.redFlags).toEqual(['thin_liquidity']);
+    expect(rows[0]?.windowH).toBe(24);
   });
 });

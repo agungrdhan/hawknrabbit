@@ -5,7 +5,7 @@ import { ageLabel } from '@/lib/format';
 
 interface AlertRow {
   id: number;
-  type: 'convergence' | 'momentum' | 'safety_break';
+  type: 'convergence' | 'momentum' | 'safety_break' | 'accumulation';
   tokenCa: string;
   ts: string;
   payload: Record<string, unknown>;
@@ -17,6 +17,7 @@ const ICON: Record<AlertRow['type'], string> = {
   convergence: '🐋',
   momentum: '📈',
   safety_break: '🚨',
+  accumulation: '🧲',
 };
 
 function summarize(a: AlertRow): string {
@@ -34,6 +35,11 @@ function summarize(a: AlertRow): string {
     case 'safety_break': {
       const reasons = (a.payload.reasons as string[] | undefined) ?? [];
       return reasons.length ? reasons.join(', ') : 'safety check failed';
+    }
+    case 'accumulation': {
+      const status = (a.payload.status as string | undefined) ?? '?';
+      const from = (a.payload.from as string | undefined) ?? '?';
+      return `entered ${status} (from ${from})`;
     }
     default:
       return '';

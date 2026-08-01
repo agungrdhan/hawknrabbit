@@ -12,10 +12,11 @@ import type { RowDelta } from '@/lib/diff';
 import { usd, ageLabel, freshness, volMc, shortCa, compactNum } from '@/lib/format';
 import FilterBar from './FilterBar';
 import CompletenessPill from './CompletenessPill';
+import AccumPill from './AccumPill';
 import CopyCA from './CopyCA';
 import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 
-const GRID = 'grid grid-cols-[56px_2.4fr_80px_90px_60px_90px_80px_70px_70px_60px_60px_100px_90px] gap-x-2 px-2 items-center';
+const GRID = 'grid grid-cols-[56px_2.4fr_80px_90px_60px_90px_80px_70px_70px_60px_56px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
 
@@ -99,6 +100,7 @@ const TableRow = memo(function TableRow(props: {
       <div className={r.trackedWallets == null ? 'text-neutral-600' : r.trackedWallets > 0 ? 'text-emerald-400' : 'text-neutral-500'}>
         {r.trackedWallets == null ? '—' : r.trackedWallets}
       </div>
+      <div><AccumPill status={r.accumStatus} /></div>
       <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
       <div className={
         r.hardFail || r.failReasons.length ? 'text-red-400'
@@ -164,6 +166,7 @@ export default function DashboardTable() {
     { id: 'volume24h', label: 'Vol/MC', sortable: true },
     { id: 'txns24h', label: 'Txns', sortable: false },
     { id: 'trackedWallets', label: '🐋', sortable: false },
+    { id: 'accum', label: 'Accum', sortable: false },
     { id: 'age', label: 'Age', sortable: true },
     { id: 'safety', label: 'Safety', sortable: false },
     { id: 'asof', label: 'As of', sortable: false },

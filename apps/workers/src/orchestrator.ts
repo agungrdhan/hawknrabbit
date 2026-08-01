@@ -1,11 +1,14 @@
 import {
-  DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses, activeRefreshSet,
+  DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, getEnv, pruneRawResponses, activeRefreshSet,
   enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
+  DEFAULT_ACCUMULATION_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
+import { runHolderSampleOnce } from './jobs/holderSampler.js';
 import { runScoringOnce } from './jobs/scorer.js';
+import { runAccumDetectionOnce } from './jobs/accumDetector.js';
 import { runAlertsOnce } from './jobs/alerter.js';
 
 export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
@@ -26,6 +29,10 @@ const DISCOVERY_INTERVAL_MS = 90_000;     // 90s
 const ENRICHMENT_INTERVAL_MS = 600_000;   // 10min
 const WALLET_INGEST_INTERVAL_MS = 90_000; // 90s
 const SCORING_INTERVAL_MS = 120_000;      // 2min, after enrichment
+const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
+// ^ coupled to recentAccumTransitions()'s 30-minute freshness bound: raising this
+//   interval past 30min would make every check look stale and silently stop all
+//   accumulation alerts. Adjust both together (see queries/accumulation.ts).
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
 
@@ -36,15 +43,26 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cas.length === 0) console.warn('DISCOVERY_SEED_CAS not set — relying on feed discovery only');
   const { seedConfig } = await import('@scanner/core');
   await seedConfig(); // idempotent: guarantees v1 (inactive) and v2 (active) config rows exist (FK target for score_history)
-  console.log('config v1/v2 ensured');
+  console.log('config v1/v2/v3 ensured (v3 active)');
   console.log(telegramEnabled() ? 'telegram: enabled' : 'telegram: dormant (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset — alerts stay in-app only)');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
+  const birdeye = new BirdeyeAdapter(env.birdeyeApiKey);
+  console.log(birdeye.enabled ? 'birdeye: enabled' : 'birdeye: dormant (BIRDEYE_API_KEY unset — holder sampling off)');
+
+  // ScoringConfig.accumulation is optional (v1/v2 rows predate it) -- fall back to the v3
+  // defaults (DEFAULT_ACCUMULATION_CONFIG, fully non-optional/typed -- no cast needed) so the
+  // sampler and detector tiers still work against an older active config.
+  const accumCfg = (await getActiveConfig()).accumulation ?? DEFAULT_ACCUMULATION_CONFIG;
+  const sampler = accumCfg.sampler;
+  const HOLDER_SAMPLE_INTERVAL_MS = sampler.intervalMin * 60_000;
 
   let nextDiscovery: Date | null = null;
   let nextEnrichment: Date | null = null;
   let nextWalletIngest: Date | null = null;
+  let nextHolderSample: Date | null = null;
   let nextScoring: Date | null = null;
+  let nextAccum: Date | null = null;
   let nextAlerts: Date | null = null;
   let nextPrune: Date | null = null;
 
@@ -76,11 +94,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         console.log(new Date().toISOString(), 'wallet-ingest', r);
         nextWalletIngest = computeNextRun(now, WALLET_INGEST_INTERVAL_MS, now);
       }
+      if (birdeye.enabled && dueNow(nextHolderSample, now)) {
+        const r = await runHolderSampleOnce(birdeye, sampler);
+        console.log(new Date().toISOString(), 'holder-sample', r);
+        nextHolderSample = computeNextRun(now, HOLDER_SAMPLE_INTERVAL_MS, now);
+      }
       if (dueNow(nextScoring, now)) {
         const activeCas = await activeRefreshSet(150);
         const r = await runScoringOnce(activeCas);
         console.log(new Date().toISOString(), 'scoring', r);
         nextScoring = computeNextRun(now, SCORING_INTERVAL_MS, now);
+      }
+      if (dueNow(nextAccum, now)) {
+        const r = await runAccumDetectionOnce(accumCfg);
+        console.log(new Date().toISOString(), 'accum-detector', r);
+        nextAccum = computeNextRun(now, ACCUM_INTERVAL_MS, now);
       }
       if (dueNow(nextAlerts, now)) {
         const cfg = await getActiveConfig();

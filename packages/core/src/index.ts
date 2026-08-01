@@ -21,17 +21,33 @@ export {
   parsePumpFunCreates, PUMPFUN_PROGRAM, parseWalletSwaps, type WalletSwap,
 } from './adapters/helius.js';
 export {
+  BirdeyeAdapter, parseTokenOverview, type BirdeyeTokenOverviewResult,
+} from './adapters/birdeye.js';
+export {
   upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows,
   ensureTokenExists,
 } from './repo/snapshots.js';
 export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
 } from './queries/tokens.js';
-export { configVersions, scoreHistory, wallets, walletEvents, alerts } from './db/schema.js';
 export {
-  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, tierScore, ageScore,
-  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
+  configVersions, scoreHistory, wallets, walletEvents, alerts, holderSamples, accumulationChecks,
+} from './db/schema.js';
+export {
+  insertHolderSample, insertAccumulationCheck, latestHolderSampleAges,
+} from './repo/accumulation.js';
+export {
+  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V3_CONFIG, DEFAULT_ACCUMULATION_CONFIG,
+  tierScore, ageScore,
+  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand, type AccumulationConfig,
 } from './scoring/config.js';
+export {
+  detectAccumulation,
+  pctChange, drawdownFromPeak, isConsolidating, hasHigherLows, hasLowerLows,
+  evaluatePriceCondition, evaluateHoldersCondition, evaluateBuyersCondition,
+  evaluateNetBuyCondition, evaluateTopWalletsCondition, evaluateLiquidityCondition,
+  type AccumSeriesPoint, type AccumInput, type AccumCondition, type AccumulationResult,
+} from './scoring/accumulation.js';
 export {
   computeScore, scanScore, structureScore, onchainScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
@@ -41,9 +57,14 @@ export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
 export {
   dashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
-  enrichmentTargets,
+  enrichmentTargets, holderSamplerTargets,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
+export {
+  accumulationTargets, accumulationSeries, latestAccumStatuses, recentAccumTransitions,
+  latestAccumulationCheck,
+  type AccumRow,
+} from './queries/accumulation.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,
@@ -56,7 +77,8 @@ export {
 } from './queries/wallets.js';
 export { momentumBreakouts, watchlistSafetyBreaks } from './queries/alerts.js';
 export {
-  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
+  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, evaluateAccumulationTransitions,
+  formatAlertMessage,
   DEFAULT_ALERT_CONFIG,
   type AlertCandidate, type AlertConfig,
 } from './alerts/evaluators.js';

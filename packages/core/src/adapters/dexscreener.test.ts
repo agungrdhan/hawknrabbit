@@ -54,6 +54,50 @@ describe('parseTokenPairs', () => {
     expect(r.data.metrics.txns24h).toBeNull();
   });
 
+  it('splits buys24h/sells24h from txns.h24', () => {
+    const r = parseTokenPairs(body, 'CA_SOLANA_1', now);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.data.metrics.buys24h).toBe(120);
+    expect(r.data.metrics.sells24h).toBe(80);
+  });
+
+  it('buys24h/sells24h are null when txns is absent', () => {
+    const noTxns = { pairs: [{ ...body.pairs[0], txns: undefined }] };
+    const r = parseTokenPairs(noTxns, 'CA_SOLANA_1', now);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.data.metrics.buys24h).toBeNull();
+    expect(r.data.metrics.sells24h).toBeNull();
+  });
+
+  it('buys24h/sells24h are independently null when only one side is absent', () => {
+    const buysOnly = { pairs: [{ ...body.pairs[0], txns: { h24: { buys: 120 } } }] };
+    const r1 = parseTokenPairs(buysOnly, 'CA_SOLANA_1', now);
+    expect(r1.status).toBe('ok');
+    if (r1.status === 'ok') {
+      expect(r1.data.metrics.buys24h).toBe(120);
+      expect(r1.data.metrics.sells24h).toBeNull();
+    }
+
+    const sellsOnly = { pairs: [{ ...body.pairs[0], txns: { h24: { sells: 80 } } }] };
+    const r2 = parseTokenPairs(sellsOnly, 'CA_SOLANA_1', now);
+    expect(r2.status).toBe('ok');
+    if (r2.status === 'ok') {
+      expect(r2.data.metrics.buys24h).toBeNull();
+      expect(r2.data.metrics.sells24h).toBe(80);
+    }
+  });
+
+  it('buys24h/sells24h are 0 when explicitly 0 (0 is a value, not absence)', () => {
+    const zeroTxns = { pairs: [{ ...body.pairs[0], txns: { h24: { buys: 0, sells: 0 } } }] };
+    const r = parseTokenPairs(zeroTxns, 'CA_SOLANA_1', now);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.data.metrics.buys24h).toBe(0);
+    expect(r.data.metrics.sells24h).toBe(0);
+  });
+
   it('ignores non-solana pairs entirely', () => {
     const ethOnly = { pairs: [body.pairs[1]] };
     const r = parseTokenPairs(ethOnly, 'CA_SOLANA_1', now);
@@ -92,8 +136,12 @@ describe('parseTokenPairsMulti', () => {
     expect(m.get('BATCH_CA_2')!.metrics.mcap).toBe(120000);        // fdv fallback
     expect(m.get('BATCH_CA_1')!.discovered.imageUrl).toBe('https://img.example/x.png');
     expect(m.get('BATCH_CA_1')!.metrics.txns24h).toBe(200);
+    expect(m.get('BATCH_CA_1')!.metrics.buys24h).toBe(120);
+    expect(m.get('BATCH_CA_1')!.metrics.sells24h).toBe(80);
     expect(m.get('BATCH_CA_2')!.discovered.imageUrl).toBeNull(); // no info on P3
     expect(m.get('BATCH_CA_2')!.metrics.txns24h).toBeNull();     // no txns on P3
+    expect(m.get('BATCH_CA_2')!.metrics.buys24h).toBeNull();
+    expect(m.get('BATCH_CA_2')!.metrics.sells24h).toBeNull();
   });
   it('returns an empty map for malformed bodies', () => {
     expect(parseTokenPairsMulti(null, now).size).toBe(0);

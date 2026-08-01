@@ -267,3 +267,53 @@ LIVE VERIFIED: thumbnails (real CDN images + letter fallbacks), CA snippet + cop
 M2.1 addendum (user-driven iterations on PR #7): InsightX bubbles button + hover lightbox.
   Debugging chain (all real): /solana/ slug boots dead route (SPA 200s everything; only /sol/ resolves — caught via USER's URL bar); boot spinner + empty-map hint added; FINAL FIX: single global lightbox host via useBubblesLightbox hook (per-row overlays died on virtualizer re-sorts/unmounts + could stack; keyed iframe per token). USER-CONFIRMED working live.
   Lessons: SPA 200s are not route validation; verify iframes from the EMBEDDING origin; overlays don't belong inside virtualized rows.
+
+========================================
+# M2.2 — Accumulation Detection — Ledger
+Branch: m2.2-accumulation-detection (stacked on m2.1, PR #7 open); Base: 09e4a70f309c20747fe17ecd99ee49f7e0c406ed
+Plan: docs/superpowers/plans/2026-08-01-m2.2-accumulation-detection.md
+Env: live Postgres + M2.1 orchestrator + dev server RUNNING (agents hands-off); HELIUS + BIRDEYE keys set (telegram still unset); controller migrates/seeds/restarts.
+Source of truth: thinking-source/detection-rules.md (user's trading rules — literal mapping).
+
+M2.2 Task 1: complete (2f11d72..0dd30fd, review clean)
+  Minor (defer): negative-holder pass-through untested (contract-compliant); TOKEN_OVERVIEW_URL not exported (style).
+
+M2.2 Task 2: complete (c94912f..2c227be, review clean; migration 0006 APPLIED live; integration suite green live incl. new holder/accum cases)
+  Minor (defer): insertAccumulationCheck loose typing until Task 4's AccumulationResult exists (tighten then).
+  CORRECTION to Task 2 entry: first live integration run had 1 failure — NOT Task 2's doing: dashboard.integration.test.ts used a fixed 2026-07-30 ts that aged out of the 48h active-universe window (calendar time-bomb, same class as the M1.5 momentum test). Fixed with relative ts; suite now fully green live.
+
+M2.2 Task 3: complete (5c5aed9..a792724, review clean; live integration 43/43 incl. rotation ordering)
+  Note for Task 5: holderSamplerTargets applies the 48h active-window to watchlisted tokens TOO (documented divergence from enrichmentTargets' watchlist-bypass) — accumulationTargets must pick a semantic deliberately, not copy blindly.
+
+M2.2 Task 4: committed (61230a6..37c01b3) — opus review verdict: "Approved with fixes" — FIXES PENDING (next action):
+  MUST FIX before Task 5:
+    1. Decorrelate buyers.strong from holders.strong (currently identical measurement — double-counts toward the >=4-strong gate; tie buyers.strong to the buys-count trend itself).
+    2. Gate netBuy/topWallets on a min-sample count (add cfg minSamples.recent — single-sample netBuy currently yields met+strong).
+    3. Add cfg accumulation.distributionSellMult (red flag 5 currently borrows washVolumeMult).
+    4. Minor: holders.strong missing `met &&` guard; freeze/factory the shared INSUFFICIENT object; orchestrator startup log still says "config v1/v2 ensured" (v3 now); test comment typo 25.6->26.0.
+    5. Add contract comment on AccumInput: caller MUST window all series by windowH (detector doesn't — Task 5's accumulationSeries is responsible; cfg.windowH otherwise unused).
+    6. Consider concentration red flag (top10 RISING reads as strong; doc's "extreme concentration" flag unimplemented — absolute gate in gates.ts partially covers; surface to user).
+  USER RATIFICATION NEEDED (their trading rules — 4 questions):
+    A. price.strong = drawdown >= 2x dumpDrawdownPct (50%+) — "deeper dump = stronger signal"? (or cap it — deep dumps are often rugs)
+    B. Liquidity condition rejects GROWING liquidity (>15% growth = unmet) — doc says "stable or increasing" (line 90) vs "slowly increasing" (§5). Which?
+    C. tracked.topWalletSells is collected but UNUSED (top-wallet dumping detected only via top10Pct proxy) — OK for v1?
+    D. Wash-trading baseline = leave-one-out mean (undisclosed implementer choice; statistically better than plain window-avg but different from design wording) — ratify?
+  Remaining tasks: 5 (detector job/tier + alert), 6 (queries/API), 7 (UI). Then whole-branch review, migration/seed v3 = seed already? (v3 seed committed in Task 4 but NOT YET applied live — controller must npm run db:seed after fixes), orchestrator restart, PR (stacked on #7).
+M2.2 Task 3 addendum: LIVE-VERIFIED after controller restart — first unpaced cycle hit free-tier 1rps (13/15 errors); added 1.1s pacing + first-error-reason logging (commit on branch); paced cycle: sampled 15, errors 0. Holder data flowing (17 samples, 4..7157 holders). Orchestrator now on M2.2 branch code; v3 config seeded active at startup.
+
+M2.2 Task 4: COMPLETE (61230a6..6dc309b, opus review + user ratifications + fix wave re-verified zero-issues)
+  User ratified: deep-dump cap (strong dd in [50,65]); liquidity stable-or-increasing (growth passes, strong when >=0); topWalletSells unused v1; leave-one-out wash baseline.
+  Fixes: buyers.strong decorrelated (strongBuysGrowthPct 50); minSamples.recent 3 gate; distributionSellMult 4; extreme-concentration red flag (top10>=30 veto); minors (met&& guard, insufficient() factory, v3 log, windowing contract comment).
+  Config v3 blob RE-SEEDED live with new fields. 239/239 unit.
+
+M2.2 Task 5: complete (6299587..f9e6464, review clean; live integration 55/55)
+  Minor (defer to whole-branch): netInflowSol fixed-24h vs windowH split untested with windowH!=24 (coincide at default 24h; doc-commented); stale alerter test comment (2-of-3 -> 2-of-4).
+
+M2.2 Task 6: complete (7dd8b09..005ed96, review clean — zero issues; live integration 56/56)
+
+M2.2 Task 7: complete (204ce7e..4f58663, review clean)
+=== ALL 7 M2.2 TASKS COMPLETE — 252/252 unit, 56/56 integration (live), typechecks, build green. Next: whole-branch review, restart services, browser verify, PR. ===
+
+M2.2 whole-branch review (opus): 3 Important + minors -> fix wave 419fd24 -> re-verified RESOLVED, Ready to merge. Residual: ACCUM_INTERVAL_MS coupling comment added by controller. Deferred kept: dead exports (latestAccumStatuses/latestHolderSampleAges), tick try/catch pattern, netBuy/buyers rolling-counter annotation.
+Live verify (2026-08-01): orchestrator restarted on final code (task b3oiu6y52) — v3 active, birdeye enabled, holder-sample {15,0}, accum-detector {checked:19, flagged:0, errors:0} (matches reviewer prediction: all none, ~half extreme-concentration flags, netBuy insufficient — honesty, not failure). Dev server restarted (serverId eaab46e1). Browser: 14-col dashboard w/ Accum column OK; token detail Accumulation section renders 6 conditions + red flag + proxy footer OK.
+NOTE (out of scope, investigate separately): system-wide snapshot refresh yield collapsed ~1500/hr -> ~50/hr; binding constraint on netBuy ever having 3 fresh points. Discovery batch-refresh path (M1.6), untouched by M2.2.

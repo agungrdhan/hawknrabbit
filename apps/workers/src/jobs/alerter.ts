@@ -1,6 +1,7 @@
 import {
-  recentBuyEvents, momentumBreakouts, watchlistSafetyBreaks,
-  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
+  recentBuyEvents, momentumBreakouts, watchlistSafetyBreaks, recentAccumTransitions,
+  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, evaluateAccumulationTransitions,
+  formatAlertMessage,
   insertAlerts, telegramEnabled, sendTelegram, DEFAULT_ALERT_CONFIG,
   type AlertConfig, type AlertCandidate,
   getEnv,
@@ -11,12 +12,18 @@ function baseUrl(): string {
 }
 
 /**
- * One alerter tick: gather inputs for all three rules, run the pure
+ * One alerter tick: gather inputs for all four rules, run the pure
  * evaluators, persist candidates (dedup-safe), then deliver only the
  * genuinely-new ones to Telegram. Each gather phase is isolated in its own
- * try/catch so one broken query doesn't take down the other two rules; a
+ * try/catch so one broken query doesn't take down the other three rules; a
  * Telegram send failure increments `errors` but never rolls back the
  * already-inserted alert row -- it just won't get re-sent until acked/reset.
+ *
+ * Accumulation transitions gather via `recentAccumTransitions()` (all CAs with any
+ * accumulation_checks history), not a re-derivation of the detector's banded target set --
+ * this keeps the alerter decoupled from accumulation-sampler config (mcapMin/mcapMax/cap) it
+ * otherwise has no reason to know about. The pure evaluator does the actual transition
+ * filtering, so most rows here are steady-state and simply won't fire.
  */
 export async function runAlertsOnce(
   cfg: AlertConfig,
@@ -48,6 +55,14 @@ export async function runAlertsOnce(
   } catch (e) {
     errors++;
     console.error('alerter: safety gather failed:', (e as Error).message);
+  }
+
+  try {
+    const rows = await recentAccumTransitions();
+    candidates.push(...evaluateAccumulationTransitions(rows, now));
+  } catch (e) {
+    errors++;
+    console.error('alerter: accumulation gather failed:', (e as Error).message);
   }
 
   let newAlerts: AlertCandidate[] = [];

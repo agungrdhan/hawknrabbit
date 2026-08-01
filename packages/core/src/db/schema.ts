@@ -26,6 +26,8 @@ export const tokenSnapshots = pgTable('token_snapshots', {
   volume24h: doublePrecision('volume_24h'),
   holderCount: integer('holder_count'),
   txns24h: integer('txns_24h'),
+  buys24h: integer('buys_24h'),
+  sells24h: integer('sells_24h'),
   source: text('source').notNull(),
 }, (t) => ({
   byTokenTs: index('snapshots_token_ts_idx').on(t.tokenCa, t.ts),
@@ -117,7 +119,7 @@ export const walletEvents = pgTable('wallet_events', {
 
 export const alerts = pgTable('alerts', {
   id: serial('id').primaryKey(),
-  type: text('type').notNull(), // 'convergence' | 'momentum' | 'safety_break'
+  type: text('type').notNull(), // 'convergence' | 'momentum' | 'safety_break' | 'accumulation'
   tokenCa: text('token_ca').notNull(),
   ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
   payload: jsonb('payload').notNull(),
@@ -127,3 +129,20 @@ export const alerts = pgTable('alerts', {
   byDedup: uniqueIndex('alerts_dedup_idx').on(t.dedupKey),
   byTs: index('alerts_ts_idx').on(t.ts),
 }));
+
+export const holderSamples = pgTable('holder_samples', {
+  id: serial('id').primaryKey(),
+  tokenCa: text('token_ca').notNull(),
+  ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
+  holders: integer('holders').notNull(),
+}, (t) => ({ byTokenTs: index('holder_samples_token_ts_idx').on(t.tokenCa, t.ts) }));
+
+export const accumulationChecks = pgTable('accumulation_checks', {
+  id: serial('id').primaryKey(),
+  tokenCa: text('token_ca').notNull(),
+  ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
+  status: text('status').notNull(), // none|watch|accumulation|high_confidence
+  conditions: jsonb('conditions').notNull(),
+  redFlags: jsonb('red_flags').$type<string[]>().notNull().default([]),
+  windowH: integer('window_h').notNull(),
+}, (t) => ({ byTokenTs: index('accum_token_ts_idx').on(t.tokenCa, t.ts) }));

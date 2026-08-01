@@ -1,6 +1,7 @@
 export interface Env {
   databaseUrl: string;
   heliusApiKey: string | null;
+  birdeyeApiKey: string | null;
 }
 
 export function readEnv(source: Record<string, string | undefined>): Env {
@@ -9,6 +10,7 @@ export function readEnv(source: Record<string, string | undefined>): Env {
   return {
     databaseUrl,
     heliusApiKey: source.HELIUS_API_KEY ?? null,
+    birdeyeApiKey: source.BIRDEYE_API_KEY ?? null,
   };
 }
 

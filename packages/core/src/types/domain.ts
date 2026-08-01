@@ -29,6 +29,8 @@ export interface TokenMetrics {
   volume24h: number | null;
   fetchedAt: Date;
   txns24h?: number | null;
+  buys24h?: number | null;
+  sells24h?: number | null;
 }
 
 export interface TokenSecurity {

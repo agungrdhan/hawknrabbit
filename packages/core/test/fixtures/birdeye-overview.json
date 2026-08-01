@@ -1,0 +1,8 @@
+{
+  "success": true,
+  "data": {
+    "address": "X",
+    "holder": 1234,
+    "price": 0.001
+  }
+}

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents } from '../db/schema.js';
-import { eq } from 'drizzle-orm';
-import { dashboardRows, tokenDetail } from './dashboard.js';
+import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks } from '../db/schema.js';
+import { eq, inArray } from 'drizzle-orm';
+import { dashboardRows, tokenDetail, holderSamplerTargets } from './dashboard.js';
 import { insertScore } from '../repo/scores.js';
 import { seedConfig } from '../db/seed.js';
 import { computeScore } from '../scoring/score.js';
@@ -11,7 +11,9 @@ import { DEFAULT_V1_CONFIG } from '../scoring/config.js';
 import type { GateResult } from '../scoring/gates.js';
 
 const ca = 'DASH_CA_1';
-const ts = new Date('2026-07-30T00:00:00Z');
+// RELATIVE, not fixed: dashboardRows scopes to the active universe (snapshot <48h),
+// so a hardcoded date turns this suite into a calendar time-bomb (bitten once already).
+const ts = new Date(Date.now() - 3600_000); // 1h ago — safely inside the window
 const walletAddr = 'ITEST_WALLET_DASH_1';
 const walletTxSig = 'ITEST_SIG_DASH_1';
 
@@ -21,6 +23,7 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     const db = getDb();
     await db.delete(walletEvents).where(eq(walletEvents.txSig, walletTxSig));
     await db.delete(wallets).where(eq(wallets.address, walletAddr));
+    await db.delete(accumulationChecks).where(eq(accumulationChecks.tokenCa, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca));
     await db.insert(tokens).values({ ca, name: 'Dash', symbol: 'DSH', imageUrl: 'https://img.example/dash.png' });
     await db.insert(tokenSnapshots).values({
@@ -33,6 +36,11 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     await db.insert(wallets).values({ address: walletAddr, label: 'itest wallet', active: true });
     await db.insert(walletEvents).values({
       wallet: walletAddr, tokenCa: ca, ts, side: 'buy', solAmount: 1, tokenAmount: 100, txSig: walletTxSig,
+    });
+    await db.insert(accumulationChecks).values({
+      tokenCa: ca, ts, status: 'accumulation',
+      conditions: { price: { met: true, strong: false, detail: 'itest' } },
+      redFlags: [], windowH: 24,
     });
     const r = computeScore(
       { snapshot: { mcap: 1_000_000, liquidityUsd: 120_000, volume24h: 1_200_000 }, ageHours: 24,
@@ -48,6 +56,7 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     // FK-safe order: wallet_events references wallets, so events go first.
     await db.delete(walletEvents).where(eq(walletEvents.txSig, walletTxSig));
     await db.delete(wallets).where(eq(wallets.address, walletAddr));
+    await db.delete(accumulationChecks).where(eq(accumulationChecks.tokenCa, ca));
     await db.delete(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
     // score_history has FK to tokens; delete via cascade-safe order handled by test DB or manual:
@@ -70,6 +79,12 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     expect(row!.imageUrl).toBe('https://img.example/dash.png');
     expect(row!.txns24h).toBe(200);
     expect(row!.trackedWallets).toBe(1);
+  });
+
+  it('round-trips accumStatus from the latest accumulation_checks row', async () => {
+    const row = await tokenDetail(ca);
+    expect(row).not.toBeNull();
+    expect(row!.accumStatus).toBe('accumulation');
   });
 
   it('dashboardRows includes the token ordered by conviction', async () => {
@@ -95,5 +110,87 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     const row = await tokenDetail(ca);
     expect(row!.momentum6h).not.toBeNull();
     expect(row!.momentum6h!).toBeGreaterThan(0); // newer (richer snapshot) scores higher than older
+  });
+});
+
+describe('holderSamplerTargets (requires Postgres + migrations)', () => {
+  const CA_IN_BAND_UNSAMPLED = 'HSAMP_IN_BAND_UNSAMPLED';   // in band, never sampled -> sorts first
+  const CA_IN_BAND_SAMPLED = 'HSAMP_IN_BAND_SAMPLED';       // in band, sampled recently -> sorts after
+  const CA_OUT_OF_BAND = 'HSAMP_OUT_OF_BAND';               // out of band, not watchlisted -> excluded
+  const CA_WATCHLISTED_OUT_OF_BAND = 'HSAMP_WATCHLISTED';   // out of band but watchlisted -> included
+  const CA_STALE_SNAPSHOT = 'HSAMP_STALE';                  // in band but snapshot >48h -> excluded (inactive)
+  const CA_WATCHLISTED_NO_SNAPSHOT = 'HSAMP_WATCHLISTED_NO_SNAP'; // watchlisted, no snapshot at all -> excluded
+
+  const allCas = [
+    CA_IN_BAND_UNSAMPLED, CA_IN_BAND_SAMPLED, CA_OUT_OF_BAND,
+    CA_WATCHLISTED_OUT_OF_BAND, CA_STALE_SNAPSHOT, CA_WATCHLISTED_NO_SNAPSHOT,
+  ];
+
+  const recentTs = new Date(Date.now() - 3600_000);       // 1h ago -- inside 48h active window
+  const staleTs = new Date(Date.now() - 72 * 3600_000);   // 72h ago -- outside 48h active window
+  const MCAP_MIN = 300_000;
+  const MCAP_MAX = 5_000_000;
+
+  async function cleanup(): Promise<void> {
+    const db = getDb();
+    await db.delete(holderSamples).where(inArray(holderSamples.tokenCa, allCas));
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, allCas));
+    await db.delete(tokens).where(inArray(tokens.ca, allCas));
+  }
+
+  beforeAll(async () => {
+    await cleanup();
+    const db = getDb();
+    await db.insert(tokens).values([
+      { ca: CA_IN_BAND_UNSAMPLED, name: 'A', symbol: 'A', watchlist: false },
+      { ca: CA_IN_BAND_SAMPLED, name: 'B', symbol: 'B', watchlist: false },
+      { ca: CA_OUT_OF_BAND, name: 'C', symbol: 'C', watchlist: false },
+      { ca: CA_WATCHLISTED_OUT_OF_BAND, name: 'D', symbol: 'D', watchlist: true },
+      { ca: CA_STALE_SNAPSHOT, name: 'E', symbol: 'E', watchlist: false },
+      { ca: CA_WATCHLISTED_NO_SNAPSHOT, name: 'F', symbol: 'F', watchlist: true },
+    ]);
+    await db.insert(tokenSnapshots).values([
+      { tokenCa: CA_IN_BAND_UNSAMPLED, ts: recentTs, mcap: 1_000_000, source: 'dexscreener' },
+      { tokenCa: CA_IN_BAND_SAMPLED, ts: recentTs, mcap: 1_000_000, source: 'dexscreener' },
+      { tokenCa: CA_OUT_OF_BAND, ts: recentTs, mcap: 100, source: 'dexscreener' },
+      { tokenCa: CA_WATCHLISTED_OUT_OF_BAND, ts: recentTs, mcap: 100, source: 'dexscreener' },
+      { tokenCa: CA_STALE_SNAPSHOT, ts: staleTs, mcap: 1_000_000, source: 'dexscreener' },
+      // CA_WATCHLISTED_NO_SNAPSHOT deliberately has no snapshot row at all.
+    ]);
+    // CA_IN_BAND_SAMPLED has an existing holder sample -> it must rank after the never-sampled one.
+    await db.insert(holderSamples).values({ tokenCa: CA_IN_BAND_SAMPLED, holders: 500 });
+  });
+
+  afterAll(async () => {
+    await cleanup();
+    await closeDb();
+  });
+
+  it('includes in-band active-universe tokens and watchlisted tokens regardless of band', async () => {
+    const targets = await holderSamplerTargets(500, MCAP_MIN, MCAP_MAX);
+    expect(targets).toContain(CA_IN_BAND_UNSAMPLED);
+    expect(targets).toContain(CA_IN_BAND_SAMPLED);
+    expect(targets).toContain(CA_WATCHLISTED_OUT_OF_BAND);
+  });
+
+  it('excludes out-of-band non-watchlisted tokens, stale-snapshot tokens, and watchlisted tokens with no snapshot', async () => {
+    const targets = await holderSamplerTargets(500, MCAP_MIN, MCAP_MAX);
+    expect(targets).not.toContain(CA_OUT_OF_BAND);
+    expect(targets).not.toContain(CA_STALE_SNAPSHOT);
+    expect(targets).not.toContain(CA_WATCHLISTED_NO_SNAPSHOT);
+  });
+
+  it('orders least-recently-holder-sampled first (never-sampled ahead of previously-sampled)', async () => {
+    const targets = await holderSamplerTargets(500, MCAP_MIN, MCAP_MAX);
+    const idxUnsampled = targets.indexOf(CA_IN_BAND_UNSAMPLED);
+    const idxSampled = targets.indexOf(CA_IN_BAND_SAMPLED);
+    expect(idxUnsampled).toBeGreaterThanOrEqual(0);
+    expect(idxSampled).toBeGreaterThanOrEqual(0);
+    expect(idxUnsampled).toBeLessThan(idxSampled);
+  });
+
+  it('clamps and respects the cap', async () => {
+    const targets = await holderSamplerTargets(1, MCAP_MIN, MCAP_MAX);
+    expect(targets.length).toBeLessThanOrEqual(1);
   });
 });

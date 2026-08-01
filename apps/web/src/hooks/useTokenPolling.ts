@@ -12,6 +12,7 @@ export interface ApiRow {
   completeness: { active: number; total: number } | null; scoreTs: string | null;
   safetyPassed: boolean | null; hardFail: boolean | null; failReasons: string[]; safetyTs: string | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
+  accumStatus: string | null;
 }
 
 export function useTokenPolling(filters: Filters, intervalMs = 20_000) {
