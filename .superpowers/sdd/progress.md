@@ -284,3 +284,18 @@ M2.2 Task 2: complete (c94912f..2c227be, review clean; migration 0006 APPLIED li
 
 M2.2 Task 3: complete (5c5aed9..a792724, review clean; live integration 43/43 incl. rotation ordering)
   Note for Task 5: holderSamplerTargets applies the 48h active-window to watchlisted tokens TOO (documented divergence from enrichmentTargets' watchlist-bypass) — accumulationTargets must pick a semantic deliberately, not copy blindly.
+
+M2.2 Task 4: committed (61230a6..37c01b3) — opus review verdict: "Approved with fixes" — FIXES PENDING (next action):
+  MUST FIX before Task 5:
+    1. Decorrelate buyers.strong from holders.strong (currently identical measurement — double-counts toward the >=4-strong gate; tie buyers.strong to the buys-count trend itself).
+    2. Gate netBuy/topWallets on a min-sample count (add cfg minSamples.recent — single-sample netBuy currently yields met+strong).
+    3. Add cfg accumulation.distributionSellMult (red flag 5 currently borrows washVolumeMult).
+    4. Minor: holders.strong missing `met &&` guard; freeze/factory the shared INSUFFICIENT object; orchestrator startup log still says "config v1/v2 ensured" (v3 now); test comment typo 25.6->26.0.
+    5. Add contract comment on AccumInput: caller MUST window all series by windowH (detector doesn't — Task 5's accumulationSeries is responsible; cfg.windowH otherwise unused).
+    6. Consider concentration red flag (top10 RISING reads as strong; doc's "extreme concentration" flag unimplemented — absolute gate in gates.ts partially covers; surface to user).
+  USER RATIFICATION NEEDED (their trading rules — 4 questions):
+    A. price.strong = drawdown >= 2x dumpDrawdownPct (50%+) — "deeper dump = stronger signal"? (or cap it — deep dumps are often rugs)
+    B. Liquidity condition rejects GROWING liquidity (>15% growth = unmet) — doc says "stable or increasing" (line 90) vs "slowly increasing" (§5). Which?
+    C. tracked.topWalletSells is collected but UNUSED (top-wallet dumping detected only via top10Pct proxy) — OK for v1?
+    D. Wash-trading baseline = leave-one-out mean (undisclosed implementer choice; statistically better than plain window-avg but different from design wording) — ratify?
+  Remaining tasks: 5 (detector job/tier + alert), 6 (queries/API), 7 (UI). Then whole-branch review, migration/seed v3 = seed already? (v3 seed committed in Task 4 but NOT YET applied live — controller must npm run db:seed after fixes), orchestrator restart, PR (stacked on #7).
