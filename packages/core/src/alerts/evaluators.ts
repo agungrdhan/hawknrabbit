@@ -1,5 +1,5 @@
 export interface AlertCandidate {
-  type: 'convergence' | 'momentum' | 'safety_break';
+  type: 'convergence' | 'momentum' | 'safety_break' | 'accumulation';
   tokenCa: string;
   dedupKey: string;
   payload: Record<string, unknown>;
@@ -98,6 +98,44 @@ export function evaluateSafetyBreak(
   }));
 }
 
+/** Status rank for transition detection: only a strict increase fires. */
+const ACCUM_STATUS_RANK: Record<string, number> = { none: 0, watch: 1, accumulation: 2, high_confidence: 3 };
+
+/**
+ * Accumulation transitions: fires when a token's LATEST check is 'accumulation' or
+ * 'high_confidence' AND its rank strictly exceeds the PREVIOUS check's rank (missing prevStatus
+ * treated as 'none'). This means:
+ *  - none/watch -> accumulation|high_confidence: fires (a genuine new entry).
+ *  - accumulation -> accumulation (steady state): does NOT fire (rank equal).
+ *  - high_confidence -> accumulation (downgrade): does NOT fire (rank decreased).
+ *  - watch: never fires regardless of prevStatus (watch is explicitly non-alerting, dashboard-only).
+ *  - none -> high_confidence (skipping accumulation/watch entirely): fires (still a strict increase).
+ * Dedup bucket is a 6h floor of `now`, per plan constraints -- re-running the evaluator against
+ * the same status within the same 6h bucket produces the same dedupKey (idempotent, distinct
+ * from the alert-config-driven windows the other three rules use).
+ */
+export function evaluateAccumulationTransitions(
+  rows: { tokenCa: string; status: string; prevStatus: string | null }[],
+  now: Date,
+): AlertCandidate[] {
+  const bucket = Math.floor(now.getTime() / (6 * 3_600_000));
+  const out: AlertCandidate[] = [];
+  for (const row of rows) {
+    if (row.status !== 'accumulation' && row.status !== 'high_confidence') continue;
+    const from = row.prevStatus ?? 'none';
+    const statusRank = ACCUM_STATUS_RANK[row.status] ?? 0;
+    const prevRank = ACCUM_STATUS_RANK[from] ?? 0;
+    if (statusRank <= prevRank) continue;
+    out.push({
+      type: 'accumulation',
+      tokenCa: row.tokenCa,
+      dedupKey: `accum:${row.tokenCa}:${row.status}:${bucket}`,
+      payload: { status: row.status, from },
+    });
+  }
+  return out;
+}
+
 /** Minimal HTML escaping for values interpolated into a Telegram HTML message. */
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -128,6 +166,12 @@ export function formatAlertMessage(a: AlertCandidate, baseUrl: string): string {
     case 'safety_break': {
       const reasons = ((a.payload.reasons as string[] | undefined) ?? []).map(esc);
       body = `🚨 <b>Safety break</b> — ${a.tokenCa} failed: ${reasons.join(', ')}`;
+      break;
+    }
+    case 'accumulation': {
+      const status = a.payload.status as string | undefined;
+      const from = a.payload.from as string | undefined;
+      body = `🧲 <b>Accumulation</b> — ${a.tokenCa} entered ${status} (from ${from})`;
       break;
     }
   }

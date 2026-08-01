@@ -8,6 +8,7 @@ import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
 import { runHolderSampleOnce } from './jobs/holderSampler.js';
 import { runScoringOnce } from './jobs/scorer.js';
+import { runAccumDetectionOnce } from './jobs/accumDetector.js';
 import { runAlertsOnce } from './jobs/alerter.js';
 
 export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
@@ -28,6 +29,7 @@ const DISCOVERY_INTERVAL_MS = 90_000;     // 90s
 const ENRICHMENT_INTERVAL_MS = 600_000;   // 10min
 const WALLET_INGEST_INTERVAL_MS = 90_000; // 90s
 const SCORING_INTERVAL_MS = 120_000;      // 2min, after enrichment
+const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
 
@@ -46,8 +48,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(birdeye.enabled ? 'birdeye: enabled' : 'birdeye: dormant (BIRDEYE_API_KEY unset — holder sampling off)');
 
   // ScoringConfig.accumulation is optional (v1/v2 rows predate it) -- fall back to the v3
-  // defaults so the sampler tier still works against an older active config.
-  const sampler = (await getActiveConfig()).accumulation?.sampler ?? DEFAULT_ACCUMULATION_CONFIG.sampler;
+  // defaults (DEFAULT_ACCUMULATION_CONFIG, fully non-optional/typed -- no cast needed) so the
+  // sampler and detector tiers still work against an older active config.
+  const accumCfg = (await getActiveConfig()).accumulation ?? DEFAULT_ACCUMULATION_CONFIG;
+  const sampler = accumCfg.sampler;
   const HOLDER_SAMPLE_INTERVAL_MS = sampler.intervalMin * 60_000;
 
   let nextDiscovery: Date | null = null;
@@ -55,6 +59,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let nextWalletIngest: Date | null = null;
   let nextHolderSample: Date | null = null;
   let nextScoring: Date | null = null;
+  let nextAccum: Date | null = null;
   let nextAlerts: Date | null = null;
   let nextPrune: Date | null = null;
 
@@ -96,6 +101,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runScoringOnce(activeCas);
         console.log(new Date().toISOString(), 'scoring', r);
         nextScoring = computeNextRun(now, SCORING_INTERVAL_MS, now);
+      }
+      if (dueNow(nextAccum, now)) {
+        const r = await runAccumDetectionOnce(accumCfg);
+        console.log(new Date().toISOString(), 'accum-detector', r);
+        nextAccum = computeNextRun(now, ACCUM_INTERVAL_MS, now);
       }
       if (dueNow(nextAlerts, now)) {
         const cfg = await getActiveConfig();

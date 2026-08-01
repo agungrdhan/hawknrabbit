@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
+  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, evaluateAccumulationTransitions,
+  formatAlertMessage,
   type AlertConfig, type AlertCandidate,
 } from './evaluators.js';
 
@@ -125,6 +126,71 @@ describe('evaluateSafetyBreak', () => {
   });
 });
 
+describe('evaluateAccumulationTransitions', () => {
+  it('fires on a genuine transition into accumulation (watch -> accumulation)', () => {
+    const rows = [{ tokenCa: 'CA1', status: 'accumulation', prevStatus: 'watch' }];
+    const out = evaluateAccumulationTransitions(rows, NOW);
+    expect(out).toHaveLength(1);
+    expect(out[0]!).toMatchObject({ type: 'accumulation', tokenCa: 'CA1' });
+    expect(out[0]!.payload).toEqual({ status: 'accumulation', from: 'watch' });
+  });
+
+  it('fires on none -> high_confidence (skipping accumulation/watch entirely)', () => {
+    const rows = [{ tokenCa: 'CA1', status: 'high_confidence', prevStatus: 'none' }];
+    expect(evaluateAccumulationTransitions(rows, NOW)).toHaveLength(1);
+  });
+
+  it('fires when prevStatus is null (treated as none)', () => {
+    const rows = [{ tokenCa: 'CA1', status: 'accumulation', prevStatus: null }];
+    const out = evaluateAccumulationTransitions(rows, NOW);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.payload).toEqual({ status: 'accumulation', from: 'none' });
+  });
+
+  it('does not fire on steady-state (accumulation -> accumulation)', () => {
+    const rows = [{ tokenCa: 'CA1', status: 'accumulation', prevStatus: 'accumulation' }];
+    expect(evaluateAccumulationTransitions(rows, NOW)).toHaveLength(0);
+  });
+
+  it('does not fire on a downgrade (high_confidence -> accumulation)', () => {
+    const rows = [{ tokenCa: 'CA1', status: 'accumulation', prevStatus: 'high_confidence' }];
+    expect(evaluateAccumulationTransitions(rows, NOW)).toHaveLength(0);
+  });
+
+  it('never fires for watch, regardless of prevStatus', () => {
+    const rows = [
+      { tokenCa: 'CA1', status: 'watch', prevStatus: 'none' },
+      { tokenCa: 'CA2', status: 'watch', prevStatus: null },
+    ];
+    expect(evaluateAccumulationTransitions(rows, NOW)).toHaveLength(0);
+  });
+
+  it('does not fire when status is none', () => {
+    const rows = [{ tokenCa: 'CA1', status: 'none', prevStatus: 'watch' }];
+    expect(evaluateAccumulationTransitions(rows, NOW)).toHaveLength(0);
+  });
+
+  it('produces a dedup key stable across the same 6h bucket, keyed by ca/status', () => {
+    const rows = [{ tokenCa: 'CA1', status: 'accumulation', prevStatus: 'watch' }];
+    const nowA = NOW;
+    const nowB = new Date(NOW.getTime() + 5 * 60_000);
+    const outA = evaluateAccumulationTransitions(rows, nowA);
+    const outB = evaluateAccumulationTransitions(rows, nowB);
+    expect(outA[0]!.dedupKey).toBe(outB[0]!.dedupKey);
+    expect(outA[0]!.dedupKey).toMatch(/^accum:CA1:accumulation:\d+$/);
+  });
+
+  it('handles multiple rows independently', () => {
+    const rows = [
+      { tokenCa: 'CA1', status: 'accumulation', prevStatus: 'watch' },
+      { tokenCa: 'CA2', status: 'watch', prevStatus: 'none' },
+      { tokenCa: 'CA3', status: 'high_confidence', prevStatus: 'accumulation' },
+    ];
+    const out = evaluateAccumulationTransitions(rows, NOW);
+    expect(out.map((c) => c.tokenCa).sort()).toEqual(['CA1', 'CA3']);
+  });
+});
+
 describe('formatAlertMessage', () => {
   const baseUrl = 'http://localhost:3000';
 
@@ -164,5 +230,19 @@ describe('formatAlertMessage', () => {
     expect(msg).toContain('🚨');
     expect(msg).not.toContain('<b>rug</b>');
     expect(msg).toContain('&lt;b&gt;rug&lt;/b&gt; &amp; run');
+  });
+
+  it('formats accumulation messages with the 🧲 marker and from/status', () => {
+    const a: AlertCandidate = {
+      type: 'accumulation',
+      tokenCa: 'CA1',
+      dedupKey: 'accum:CA1:accumulation:1',
+      payload: { status: 'accumulation', from: 'watch' },
+    };
+    const msg = formatAlertMessage(a, baseUrl);
+    expect(msg).toContain('🧲');
+    expect(msg).toContain('<b>Accumulation</b>');
+    expect(msg).toContain('entered accumulation (from watch)');
+    expect(msg).toContain(`<a href="${baseUrl}/token/CA1">open</a>`);
   });
 });

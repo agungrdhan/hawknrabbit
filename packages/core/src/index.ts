@@ -60,6 +60,11 @@ export {
   enrichmentTargets, holderSamplerTargets,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
+export {
+  accumulationTargets, accumulationSeries, latestAccumStatuses, recentAccumTransitions,
+  latestAccumulationCheck,
+  type AccumRow,
+} from './queries/accumulation.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,
@@ -72,7 +77,8 @@ export {
 } from './queries/wallets.js';
 export { momentumBreakouts, watchlistSafetyBreaks } from './queries/alerts.js';
 export {
-  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, formatAlertMessage,
+  evaluateConvergence, evaluateMomentum, evaluateSafetyBreak, evaluateAccumulationTransitions,
+  formatAlertMessage,
   DEFAULT_ALERT_CONFIG,
   type AlertCandidate, type AlertConfig,
 } from './alerts/evaluators.js';

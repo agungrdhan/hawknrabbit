@@ -22,6 +22,9 @@ vi.mock('@scanner/core', async (orig) => {
     watchlistSafetyBreaks: vi.fn(async () => [
       { tokenCa: 'SAFETY_CA', failedAt: NOW_BUY, failReasons: ['honeypot'], prevPassedTs: null },
     ]),
+    recentAccumTransitions: vi.fn(async () => [
+      { tokenCa: 'ACCUM_CA', status: 'accumulation', prevStatus: 'watch' },
+    ]),
     // insertAlerts passthrough by default (each test overrides as needed).
     insertAlerts: vi.fn(async (cands: AlertCandidate[]) => cands),
     telegramEnabled: vi.fn(() => true),
@@ -30,16 +33,18 @@ vi.mock('@scanner/core', async (orig) => {
 });
 
 describe('runAlertsOnce', () => {
-  it('gathers all 3 rules via the real evaluators, inserts, and delivers every NEW alert', async () => {
+  it('gathers all 4 rules via the real evaluators, inserts, and delivers every NEW alert', async () => {
     const { insertAlerts, sendTelegram } = await import('@scanner/core');
 
     const res = await runAlertsOnce(CFG);
 
-    expect(res).toEqual({ fired: 3, delivered: 3, errors: 0 });
+    expect(res).toEqual({ fired: 4, delivered: 4, errors: 0 });
     expect(vi.mocked(insertAlerts)).toHaveBeenCalledTimes(1);
     const passedCandidates = vi.mocked(insertAlerts).mock.calls[0]![0];
-    expect(passedCandidates.map((c) => c.type).sort()).toEqual(['convergence', 'momentum', 'safety_break']);
-    expect(vi.mocked(sendTelegram)).toHaveBeenCalledTimes(3);
+    expect(passedCandidates.map((c) => c.type).sort()).toEqual([
+      'accumulation', 'convergence', 'momentum', 'safety_break',
+    ]);
+    expect(vi.mocked(sendTelegram)).toHaveBeenCalledTimes(4);
   });
 
   it('only sends Telegram messages for candidates insertAlerts reports as genuinely NEW (dedup)', async () => {
@@ -67,7 +72,7 @@ describe('runAlertsOnce', () => {
 
     const res = await runAlertsOnce(CFG);
 
-    expect(res.fired).toBe(3);
+    expect(res.fired).toBe(4);
     expect(res.delivered).toBe(0);
     expect(res.errors).toBe(0);
     expect(vi.mocked(sendTelegram)).not.toHaveBeenCalled();
@@ -80,11 +85,12 @@ describe('runAlertsOnce', () => {
       .mockResolvedValueOnce(ok({ ok: true as const }, new Date()))
       .mockResolvedValueOnce(err('telegram HTTP 500'))
       .mockResolvedValueOnce(ok({ ok: true as const }, new Date()));
+    // 4th call (accumulation) falls back to the base mock impl (ok).
 
     const res = await runAlertsOnce(CFG);
 
-    expect(res.fired).toBe(3);
-    expect(res.delivered).toBe(2);
+    expect(res.fired).toBe(4);
+    expect(res.delivered).toBe(3);
     expect(res.errors).toBe(1);
   });
 
@@ -95,8 +101,19 @@ describe('runAlertsOnce', () => {
 
     const res = await runAlertsOnce(CFG);
 
-    // convergence + safety still fire (2), momentum gather failed (1 error).
-    expect(res.fired).toBe(2);
+    // convergence + safety + accumulation still fire (3), momentum gather failed (1 error).
+    expect(res.fired).toBe(3);
+    expect(res.errors).toBe(1);
+  });
+
+  it('isolates a failing accumulation gather phase: the other three rules still fire', async () => {
+    const { recentAccumTransitions, insertAlerts } = await import('@scanner/core');
+    vi.mocked(insertAlerts).mockImplementationOnce(async (cands: AlertCandidate[]) => cands);
+    vi.mocked(recentAccumTransitions).mockRejectedValueOnce(new Error('db exploded'));
+
+    const res = await runAlertsOnce(CFG);
+
+    expect(res.fired).toBe(3);
     expect(res.errors).toBe(1);
   });
 });
