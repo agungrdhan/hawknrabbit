@@ -37,9 +37,17 @@ export {
   insertHolderSample, insertAccumulationCheck, latestHolderSampleAges,
 } from './repo/accumulation.js';
 export {
-  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, tierScore, ageScore,
-  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
+  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V3_CONFIG, DEFAULT_ACCUMULATION_CONFIG,
+  tierScore, ageScore,
+  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand, type AccumulationConfig,
 } from './scoring/config.js';
+export {
+  detectAccumulation,
+  pctChange, drawdownFromPeak, isConsolidating, hasHigherLows, hasLowerLows,
+  evaluatePriceCondition, evaluateHoldersCondition, evaluateBuyersCondition,
+  evaluateNetBuyCondition, evaluateTopWalletsCondition, evaluateLiquidityCondition,
+  type AccumSeriesPoint, type AccumInput, type AccumCondition, type AccumulationResult,
+} from './scoring/accumulation.js';
 export {
   computeScore, scanScore, structureScore, onchainScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,

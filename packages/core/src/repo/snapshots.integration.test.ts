@@ -8,6 +8,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { upsertToken, insertSnapshot, insertSafety, pruneOldRows } from './snapshots.js';
 import { insertHolderSample, insertAccumulationCheck, latestHolderSampleAges } from './accumulation.js';
 import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
+import type { AccumulationResult, AccumCondition } from '../scoring/accumulation.js';
 
 const ca = 'INTEG_CA_1';
 const ca2 = 'INTEG_CA_2';
@@ -184,8 +185,21 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
   });
 
   it('insertAccumulationCheck: round-trips status/conditions/redFlags', async () => {
-    const conditions = { price: { met: true, strong: false, detail: 'ok' } };
-    await insertAccumulationCheck(CA_ACCUM_1, { status: 'watch', conditions, redFlags: ['thin_liquidity'] }, 24);
+    const unmet: AccumCondition = { met: false, strong: false, detail: 'insufficient data' };
+    const result: AccumulationResult = {
+      status: 'watch',
+      conditions: {
+        price: { met: true, strong: false, detail: 'ok' },
+        holders: unmet,
+        buyers: unmet,
+        netBuy: unmet,
+        topWallets: unmet,
+        liquidity: unmet,
+      },
+      redFlags: ['thin_liquidity'],
+      metCount: 1,
+    };
+    await insertAccumulationCheck(CA_ACCUM_1, result, 24);
 
     const rows = await getDb()
       .select()
@@ -193,7 +207,7 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
       .where(eq(accumulationChecks.tokenCa, CA_ACCUM_1));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.status).toBe('watch');
-    expect(rows[0]?.conditions).toEqual(conditions);
+    expect(rows[0]?.conditions).toEqual(result.conditions);
     expect(rows[0]?.redFlags).toEqual(['thin_liquidity']);
     expect(rows[0]?.windowH).toBe(24);
   });

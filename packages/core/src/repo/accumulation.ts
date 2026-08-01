@@ -1,6 +1,7 @@
 import { inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { holderSamples, accumulationChecks } from '../db/schema.js';
+import type { AccumulationResult } from '../scoring/accumulation.js';
 
 export async function insertHolderSample(ca: string, holders: number): Promise<void> {
   await getDb().insert(holderSamples).values({ tokenCa: ca, holders });
@@ -8,7 +9,7 @@ export async function insertHolderSample(ca: string, holders: number): Promise<v
 
 export async function insertAccumulationCheck(
   ca: string,
-  r: { status: string; conditions: unknown; redFlags: string[] },
+  r: AccumulationResult,
   windowH: number,
 ): Promise<void> {
   await getDb().insert(accumulationChecks).values({

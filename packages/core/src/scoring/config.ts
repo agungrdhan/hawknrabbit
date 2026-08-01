@@ -28,6 +28,31 @@ export interface ScoringConfig {
     inflowTiers: Tier[];
   };
   alerts?: AlertConfig;
+  // v3+: pure accumulation-detector thresholds (packages/core/src/scoring/accumulation.ts).
+  // Optional for the same reason as `onchain` -- stored v1/v2 rows predate this field.
+  accumulation?: AccumulationConfig;
+}
+
+/** Config slice consumed by `detectAccumulation` (see scoring/accumulation.ts) and the
+ *  holder-sampler tier. Every threshold the detector compares against lives here --
+ *  zero magic numbers in the detection logic itself. */
+export interface AccumulationConfig {
+  windowH: number;
+  recentSubWindowH: number;
+  minSamples: { price: number; holders: number };
+  dumpDrawdownPct: number;
+  consolidationBandPct: number;
+  minHolderGrowthPct: number;
+  strongHolderGrowthPct: number;
+  strongBuySellRatio: number;
+  topSellTolerancePct: number;
+  topDumpPct: number;
+  liqStabilityPct: number;
+  liqPullPct: number;
+  washVolumeMult: number;
+  washHolderGrowthPct: number;
+  minAccumClips: number;
+  sampler: { capPerCycle: number; intervalMin: number; mcapMin: number; mcapMax: number };
 }
 
 export const DEFAULT_V1_CONFIG: ScoringConfig = {
@@ -76,6 +101,25 @@ export const DEFAULT_V2_CONFIG: ScoringConfig = {
   alerts: DEFAULT_ALERT_CONFIG,
 };
 
+export const DEFAULT_ACCUMULATION_CONFIG: AccumulationConfig = {
+  windowH: 24, recentSubWindowH: 6,
+  minSamples: { price: 12, holders: 4 },
+  dumpDrawdownPct: 25, consolidationBandPct: 12,
+  minHolderGrowthPct: 2, strongHolderGrowthPct: 5,
+  strongBuySellRatio: 1.5,
+  topSellTolerancePct: 2, topDumpPct: 5,
+  liqStabilityPct: 15, liqPullPct: 25,
+  washVolumeMult: 4, washHolderGrowthPct: 0.5,
+  minAccumClips: 3,
+  sampler: { capPerCycle: 15, intervalMin: 60, mcapMin: 300_000, mcapMax: 5_000_000 },
+};
+
+export const DEFAULT_V3_CONFIG: ScoringConfig = {
+  ...DEFAULT_V2_CONFIG,
+  version: 'v3',
+  accumulation: DEFAULT_ACCUMULATION_CONFIG,
+};
+
 /** First tier (descending by min) whose min the value meets; 0 if none. */
 export function tierScore(value: number, tiers: Tier[]): number {
   for (const t of tiers) if (value >= t.min) return t.score;
@@ -90,11 +134,11 @@ export function ageScore(ageHours: number, bands: AgeBand[]): number {
 
 let cached: ScoringConfig | null = null;
 
-/** Load the active config row; fall back to DEFAULT_V2_CONFIG. Cached per process. */
+/** Load the active config row; fall back to DEFAULT_V3_CONFIG. Cached per process. */
 export async function getActiveConfig(): Promise<ScoringConfig> {
   if (cached) return cached;
   const rows = await getDb().select().from(configVersions).where(eq(configVersions.active, true)).limit(1);
-  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V2_CONFIG;
+  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V3_CONFIG;
   return cached;
 }
 

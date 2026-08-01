@@ -1,6 +1,7 @@
 import {
   DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, getEnv, pruneRawResponses, activeRefreshSet,
   enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
+  DEFAULT_ACCUMULATION_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
@@ -44,10 +45,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const birdeye = new BirdeyeAdapter(env.birdeyeApiKey);
   console.log(birdeye.enabled ? 'birdeye: enabled' : 'birdeye: dormant (BIRDEYE_API_KEY unset — holder sampling off)');
 
-  // Task 4 formalizes `ScoringConfig.accumulation` (config v3); until then this is a
-  // defensive, untyped read with a fallback so the sampler tier works against today's v2 configs.
-  const sampler = (await getActiveConfig() as any).accumulation?.sampler
-    ?? { capPerCycle: 15, intervalMin: 60, mcapMin: 300_000, mcapMax: 5_000_000 };
+  // ScoringConfig.accumulation is optional (v1/v2 rows predate it) -- fall back to the v3
+  // defaults so the sampler tier still works against an older active config.
+  const sampler = (await getActiveConfig()).accumulation?.sampler ?? DEFAULT_ACCUMULATION_CONFIG.sampler;
   const HOLDER_SAMPLE_INTERVAL_MS = sampler.intervalMin * 60_000;
 
   let nextDiscovery: Date | null = null;
