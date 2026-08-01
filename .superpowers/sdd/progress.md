@@ -277,3 +277,6 @@ Source of truth: thinking-source/detection-rules.md (user's trading rules — li
 
 M2.2 Task 1: complete (2f11d72..0dd30fd, review clean)
   Minor (defer): negative-holder pass-through untested (contract-compliant); TOKEN_OVERVIEW_URL not exported (style).
+
+M2.2 Task 2: complete (c94912f..2c227be, review clean; migration 0006 APPLIED live; integration suite green live incl. new holder/accum cases)
+  Minor (defer): insertAccumulationCheck loose typing until Task 4's AccumulationResult exists (tighten then).
