@@ -267,3 +267,10 @@ LIVE VERIFIED: thumbnails (real CDN images + letter fallbacks), CA snippet + cop
 M2.1 addendum (user-driven iterations on PR #7): InsightX bubbles button + hover lightbox.
   Debugging chain (all real): /solana/ slug boots dead route (SPA 200s everything; only /sol/ resolves — caught via USER's URL bar); boot spinner + empty-map hint added; FINAL FIX: single global lightbox host via useBubblesLightbox hook (per-row overlays died on virtualizer re-sorts/unmounts + could stack; keyed iframe per token). USER-CONFIRMED working live.
   Lessons: SPA 200s are not route validation; verify iframes from the EMBEDDING origin; overlays don't belong inside virtualized rows.
+
+========================================
+# M2.2 — Accumulation Detection — Ledger
+Branch: m2.2-accumulation-detection (stacked on m2.1, PR #7 open); Base: 09e4a70f309c20747fe17ecd99ee49f7e0c406ed
+Plan: docs/superpowers/plans/2026-08-01-m2.2-accumulation-detection.md
+Env: live Postgres + M2.1 orchestrator + dev server RUNNING (agents hands-off); HELIUS + BIRDEYE keys set (telegram still unset); controller migrates/seeds/restarts.
+Source of truth: thinking-source/detection-rules.md (user's trading rules — literal mapping).
