@@ -26,6 +26,32 @@ describe('parseTokenPairs', () => {
     expect(r.data.metrics.volume24h).toBe(150000);
     expect(r.data.metrics.mcap).toBe(980000); // marketCap preferred over fdv
     expect(r.data.metrics.fetchedAt).toEqual(now);
+    expect(r.data.discovered.imageUrl).toBe('https://img.example/x.png');
+    expect(r.data.metrics.txns24h).toBe(200);
+  });
+
+  it('imageUrl is null when info is absent', () => {
+    const noInfo = { pairs: [{ ...body.pairs[0], info: undefined }] };
+    const r = parseTokenPairs(noInfo, 'CA_SOLANA_1', now);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.data.discovered.imageUrl).toBeNull();
+  });
+
+  it('txns24h is null when txns is absent', () => {
+    const noTxns = { pairs: [{ ...body.pairs[0], txns: undefined }] };
+    const r = parseTokenPairs(noTxns, 'CA_SOLANA_1', now);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.data.metrics.txns24h).toBeNull();
+  });
+
+  it('txns24h is null when both buys and sells are explicitly null', () => {
+    const nullTxns = { pairs: [{ ...body.pairs[0], txns: { h24: { buys: null, sells: null } } }] };
+    const r = parseTokenPairs(nullTxns, 'CA_SOLANA_1', now);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.data.metrics.txns24h).toBeNull();
   });
 
   it('ignores non-solana pairs entirely', () => {
@@ -64,6 +90,10 @@ describe('parseTokenPairsMulti', () => {
     expect([...m.keys()].sort()).toEqual(['BATCH_CA_1', 'BATCH_CA_2']);
     expect(m.get('BATCH_CA_1')!.metrics.liquidityUsd).toBe(90000); // P2 beats P1
     expect(m.get('BATCH_CA_2')!.metrics.mcap).toBe(120000);        // fdv fallback
+    expect(m.get('BATCH_CA_1')!.discovered.imageUrl).toBe('https://img.example/x.png');
+    expect(m.get('BATCH_CA_1')!.metrics.txns24h).toBe(200);
+    expect(m.get('BATCH_CA_2')!.discovered.imageUrl).toBeNull(); // no info on P3
+    expect(m.get('BATCH_CA_2')!.metrics.txns24h).toBeNull();     // no txns on P3
   });
   it('returns an empty map for malformed bodies', () => {
     expect(parseTokenPairsMulti(null, now).size).toBe(0);

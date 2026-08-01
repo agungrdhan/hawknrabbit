@@ -14,11 +14,18 @@ export async function upsertToken(t: DiscoveredToken, source = 'seed'): Promise<
       symbol: t.symbol,
       pairCreatedAt: t.pairCreatedAt,
       discoverySource: source,
+      imageUrl: t.imageUrl ?? null,
     })
     .onConflictDoUpdate({
       target: tokens.ca,
-      // first-touch provenance: discoverySource is intentionally absent here
-      set: { name: t.name, symbol: t.symbol, pairCreatedAt: t.pairCreatedAt },
+      // first-touch provenance: discoverySource is intentionally absent here.
+      // imageUrl only included when non-null so a stale/missing image never wipes an existing one.
+      set: {
+        name: t.name,
+        symbol: t.symbol,
+        pairCreatedAt: t.pairCreatedAt,
+        ...(t.imageUrl != null ? { imageUrl: t.imageUrl } : {}),
+      },
     });
 }
 
@@ -31,6 +38,7 @@ export async function insertSnapshot(m: TokenMetrics, source: string): Promise<v
     liquidityUsd: m.liquidityUsd,
     volume24h: m.volume24h,
     holderCount: null,
+    txns24h: m.txns24h ?? null,
     source,
   });
 }

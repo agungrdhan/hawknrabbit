@@ -12,7 +12,9 @@
       "volume": { "h24": 150000 },
       "marketCap": 980000,
       "fdv": 1200000,
-      "pairCreatedAt": 1751000000000
+      "pairCreatedAt": 1751000000000,
+      "info": { "imageUrl": "https://img.example/x.png" },
+      "txns": { "h24": { "buys": 120, "sells": 80 } }
     },
     {
       "chainId": "ethereum",

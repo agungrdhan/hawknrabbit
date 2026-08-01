@@ -248,3 +248,22 @@ Fixed (Important x7): ingester bounded 15/cycle w/ rotation; momentum guard (har
 LIVE RESTART VERIFIED (reviewer's predictions exact): first alerter tick fired 9 (predicted ~9 post-fix), delivered 0 (dormant OK), second tick 0 (dedup holds); telegram dormant log present; config v1/v2 ensured; wallet-ingest zeros; scoring 150/cycle. Alerts page + nav badge live in browser (9 momentum alerts w/ ack). Cosmetic: rounded momentum delta.
 DoD REMAINING: user's BotFather setup (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID [+APP_BASE_URL for phone deep links]) + tracked wallets added -> first convergence alert on phone.
 Final: 8/8 tasks + fix wave. 147/147 unit, 33/33 integration (live), typechecks, build green.
+
+========================================
+# M2.1 — Row Enrichment — Ledger
+Branch: m2.1-row-enrichment; Base: 09f719fb2fcc79ea0f9b14584b3a3faeba91a847
+Env: live Postgres + M2 orchestrator + dev server RUNNING — agents don't touch; controller migrates/restarts.
+
+M2.1 Task 1: complete (6a5a9c5..e0347a0, review Needs-fixes -> fixed & live-proven)
+  Fixed (Important): imageUrl no-wipe guard now integration-tested (34/34 live); txns null semantics exact per plan. Migration 0005 APPLIED live by controller.
+
+M2.1 Task 2: complete (43d707e..da857c9, review clean — zero issues, guards re-verified live)
+
+M2.1 Task 3: complete (2474344..6799353, review clean)
+  Minor (defer): compactNum 999999->"1000.0K" (spec-formula artifact); skeleton rows still 30px vs 44px real rows.
+=== ALL 3 M2.1 TASKS COMPLETE — 157/157 unit, 35/35 integration (live). Whole-branch check = live visual verification (mini-milestone; per-task reviews covered cross-boundary naming). ===
+LIVE VERIFIED: thumbnails (real CDN images + letter fallbacks), CA snippet + copy CA per row, Txns column (compact nums), whale column (0s pre-wallets), 44px rows, 927 tracked. Migration 0005 applied; orchestrator + dev server restarted on M2.1 code; 401 tokens with images within 2 refresh cycles.
+
+M2.1 addendum (user-driven iterations on PR #7): InsightX bubbles button + hover lightbox.
+  Debugging chain (all real): /solana/ slug boots dead route (SPA 200s everything; only /sol/ resolves — caught via USER's URL bar); boot spinner + empty-map hint added; FINAL FIX: single global lightbox host via useBubblesLightbox hook (per-row overlays died on virtualizer re-sorts/unmounts + could stack; keyed iframe per token). USER-CONFIRMED working live.
+  Lessons: SPA 200s are not route validation; verify iframes from the EMBEDDING origin; overlays don't belong inside virtualized rows.

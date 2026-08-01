@@ -9,13 +9,40 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTokenPolling, type ApiRow } from '@/hooks/useTokenPolling';
 import { DEFAULT_FILTERS, type Filters } from '@/lib/filters';
 import type { RowDelta } from '@/lib/diff';
-import { usd, ageLabel, freshness, volMc } from '@/lib/format';
+import { usd, ageLabel, freshness, volMc, shortCa, compactNum } from '@/lib/format';
 import FilterBar from './FilterBar';
 import CompletenessPill from './CompletenessPill';
+import CopyCA from './CopyCA';
+import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 
-const GRID = 'grid grid-cols-[56px_2fr_80px_90px_60px_90px_80px_70px_60px_100px_90px] gap-x-2 px-2 items-center';
+const GRID = 'grid grid-cols-[56px_2.4fr_80px_90px_60px_90px_80px_70px_70px_60px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
+
+function TokenAvatar({ imageUrl, symbol }: { imageUrl: string | null; symbol: string }) {
+  return (
+    <>
+      {imageUrl && (
+        <img
+          src={imageUrl}
+          alt=""
+          className="h-6 w-6 rounded-full flex-shrink-0"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+            e.currentTarget.nextElementSibling?.classList.remove('hidden');
+          }}
+        />
+      )}
+      <div
+        className={`h-6 w-6 rounded-full bg-neutral-800 border border-neutral-700 grid place-items-center text-[10px] text-neutral-400 flex-shrink-0 ${imageUrl ? 'hidden' : ''}`}
+      >
+        {symbol[0] ?? '?'}
+      </div>
+    </>
+  );
+}
 
 function deltaClass(d: number | null | undefined, now: number, changedAt?: number): string {
   if (d == null || changedAt == null || now - changedAt > FLASH_MS) return '';
@@ -26,6 +53,7 @@ const col = createColumnHelper<ApiRow>();
 
 const TableRow = memo(function TableRow(props: {
   r: ApiRow; rank: number; delta: RowDelta | undefined; now: number;
+  onPreview: (ca: string) => void; onPreviewCancel: () => void;
   style: CSSProperties;
 }) {
   const { r, rank, delta, now, style } = props;
@@ -42,10 +70,20 @@ const TableRow = memo(function TableRow(props: {
           </span>
         )}
       </div>
-      <div className="truncate">
-        <span className="text-neutral-200">{r.symbol}</span>{' '}
-        <span className="text-neutral-600">{r.name}</span>
-        {isNew && <span className="ml-1 rounded bg-amber-900/70 border border-amber-700 px-1 text-[10px] text-amber-300">NEW</span>}
+      <div className="flex items-center gap-2 min-w-0">
+        <TokenAvatar imageUrl={r.imageUrl} symbol={r.symbol} />
+        <div className="min-w-0">
+          <div className="truncate">
+            <span className="text-neutral-200">{r.symbol}</span>{' '}
+            <span className="text-neutral-600">{r.name}</span>
+            {isNew && <span className="ml-1 rounded bg-amber-900/70 border border-amber-700 px-1 text-[10px] text-amber-300">NEW</span>}
+          </div>
+          <div className="flex items-center gap-1 font-mono text-[10px] text-neutral-600">
+            {shortCa(r.ca)}
+            <CopyCA ca={r.ca} compact />
+            <BubblesButton ca={r.ca} onPreview={props.onPreview} onPreviewCancel={props.onPreviewCancel} />
+          </div>
+        </div>
       </div>
       <div className={`${r.conviction != null && r.conviction >= 60 ? 'text-emerald-400' : 'text-neutral-300'} ${deltaClass(delta?.convictionDelta, now, delta?.changedAt)}`}>
         {r.conviction != null ? r.conviction.toFixed(0) : '—'}
@@ -57,6 +95,10 @@ const TableRow = memo(function TableRow(props: {
       <div className={deltaClass(delta?.mcapDelta, now, delta?.changedAt)}>{usd(r.mcap)}</div>
       <div className={deltaClass(delta?.liquidityDelta, now, delta?.changedAt)}>{usd(r.liquidityUsd)}</div>
       <div className={deltaClass(delta?.volumeDelta, now, delta?.changedAt)}>{volMc(r.volume24h, r.mcap)}</div>
+      <div>{compactNum(r.txns24h)}</div>
+      <div className={r.trackedWallets == null ? 'text-neutral-600' : r.trackedWallets > 0 ? 'text-emerald-400' : 'text-neutral-500'}>
+        {r.trackedWallets == null ? '—' : r.trackedWallets}
+      </div>
       <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
       <div className={
         r.hardFail || r.failReasons.length ? 'text-red-400'
@@ -77,6 +119,7 @@ const TableRow = memo(function TableRow(props: {
 export default function DashboardTable() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const { rows, deltas, total, loading, error, lastGoodAt, fetching, refresh } = useTokenPolling(filters);
+  const { requestPreview, cancelPreview, lightbox } = useBubblesLightbox();
   const [sorting, setSorting] = useState<SortingState>([{ id: 'conviction', desc: true }]);
   const parentRef = useRef<HTMLDivElement>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -106,7 +149,7 @@ export default function DashboardTable() {
   const virt = useVirtualizer({
     count: sorted.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 34,
+    estimateSize: () => 44,
     overscan: 12,
   });
 
@@ -119,6 +162,8 @@ export default function DashboardTable() {
     { id: 'mcap', label: 'MCap', sortable: true },
     { id: 'liquidityUsd', label: 'Liq', sortable: true },
     { id: 'volume24h', label: 'Vol/MC', sortable: true },
+    { id: 'txns24h', label: 'Txns', sortable: false },
+    { id: 'trackedWallets', label: '🐋', sortable: false },
     { id: 'age', label: 'Age', sortable: true },
     { id: 'safety', label: 'Safety', sortable: false },
     { id: 'asof', label: 'As of', sortable: false },
@@ -179,12 +224,14 @@ export default function DashboardTable() {
               const r = sorted[vi.index]!.original;
               return (
                 <TableRow key={r.ca} r={r} rank={vi.index} delta={deltas.get(r.ca)} now={now}
-                  style={{ position: 'absolute', top: 0, transform: `translateY(${vi.start}px)`, height: 34 }} />
+                  onPreview={requestPreview} onPreviewCancel={cancelPreview}
+                  style={{ position: 'absolute', top: 0, transform: `translateY(${vi.start}px)`, height: 44 }} />
               );
             })}
           </div>
         </div>
       )}
+      {lightbox}
     </div>
   );
 }

@@ -13,6 +13,7 @@ export interface DashboardRow {
   momentum6h: number | null;
   hardFail: boolean | null;
   safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
+  imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
 }
 
 // Correlated-subquery joins: latest snapshot, latest score, latest safety per token.
@@ -20,14 +21,17 @@ const BASE = sql`
   SELECT
     t.ca, t.name, t.symbol, t.pair_created_at AS "pairCreatedAt", t.first_seen_at AS "firstSeenAt",
     t.watchlist, t.narrative_note AS "narrativeNote", t.narrative_score AS "narrativeScore",
+    t.image_url AS "imageUrl",
     sn.price_usd AS "priceUsd", sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
+    sn.txns_24h AS "txns24h",
     sn.ts AS "snapshotTs",
     sc.conviction, sc.sub_scores AS "subScores", sc.availability, sc.completeness, sc.gates, sc.ts AS "scoreTs",
     CASE WHEN sc6.ts IS NULL OR sc6.ts = sc.ts THEN NULL
          ELSE sc.conviction - sc6.conviction END AS "momentum6h",
     sc.hard_fail AS "hardFail",
     sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons", sf.top10_holder_pct AS "top10HolderPct",
-    sf.ts AS "safetyTs"
+    sf.ts AS "safetyTs",
+    tw.n AS "trackedWallets"
   FROM tokens t
   LEFT JOIN LATERAL (
     SELECT * FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1
@@ -43,6 +47,11 @@ const BASE = sql`
     WHERE h.token_ca = t.ca AND h.ts >= now() - interval '6 hours'
     ORDER BY h.ts ASC LIMIT 1
   ) sc6 ON true
+  LEFT JOIN LATERAL (
+    SELECT count(DISTINCT e.wallet)::int AS n FROM wallet_events e
+    JOIN wallets w ON w.address = e.wallet AND w.active = true
+    WHERE e.token_ca = t.ca
+  ) tw ON true
 `;
 
 function mapRow(r: any): DashboardRow {

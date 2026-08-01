@@ -13,6 +13,7 @@ export const tokens = pgTable('tokens', {
   narrativeNote: text('narrative_note'),
   narrativeScore: doublePrecision('narrative_score'),
   discoverySource: text('discovery_source').notNull().default('seed'),
+  imageUrl: text('image_url'),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {
@@ -24,6 +25,7 @@ export const tokenSnapshots = pgTable('token_snapshots', {
   liquidityUsd: doublePrecision('liquidity_usd'),
   volume24h: doublePrecision('volume_24h'),
   holderCount: integer('holder_count'),
+  txns24h: integer('txns_24h'),
   source: text('source').notNull(),
 }, (t) => ({
   byTokenTs: index('snapshots_token_ts_idx').on(t.tokenCa, t.ts),

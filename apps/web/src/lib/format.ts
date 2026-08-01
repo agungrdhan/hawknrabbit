@@ -22,3 +22,15 @@ export function volMc(volume24h: number | null, mcap: number | null): string {
   if (volume24h == null || mcap == null || mcap <= 0) return '—';
   return (volume24h / mcap).toFixed(2);
 }
+/** Shortens a contract address to `first4…last4`; short strings pass through unchanged. */
+export function shortCa(ca: string): string {
+  if (ca.length <= 10) return ca;
+  return `${ca.slice(0, 4)}…${ca.slice(-4)}`;
+}
+/** Compact number formatting for counts (e.g. txns24h): '—' for null, 1.2K/3.4M above 1000. */
+export function compactNum(n: number | null): string {
+  if (n == null) return '—';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return `${n}`;
+}

@@ -18,6 +18,7 @@ export interface DiscoveredToken {
   name: string;
   symbol: string;
   pairCreatedAt: Date | null;
+  imageUrl?: string | null;
 }
 
 export interface TokenMetrics {
@@ -27,6 +28,7 @@ export interface TokenMetrics {
   liquidityUsd: number | null;
   volume24h: number | null;
   fetchedAt: Date;
+  txns24h?: number | null;
 }
 
 export interface TokenSecurity {
