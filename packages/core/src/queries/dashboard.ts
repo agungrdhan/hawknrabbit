@@ -159,6 +159,30 @@ export async function enrichmentTargets(cap = 40): Promise<string[]> {
   return (rows as unknown as any[]).map((r) => r.ca as string);
 }
 
+/**
+ * Holder-sampler targets: active-universe tokens (latest snapshot <48h) whose latest
+ * snapshot mcap falls in [mcapMin, mcapMax], plus watchlisted tokens regardless of band
+ * (still restricted to the active universe -- no fresh snapshot means no fresh mcap to
+ * band against). Ordered least-recently-holder-sampled first so a capped per-cycle batch
+ * rotates through the whole target set over time; never-sampled tokens sort first.
+ */
+export async function holderSamplerTargets(cap: number, mcapMin: number, mcapMax: number): Promise<string[]> {
+  const n = Math.max(1, Math.min(500, Math.floor(cap)));
+  const rows = await getDb().execute(sql`
+    SELECT t.ca
+    FROM tokens t
+    JOIN LATERAL (
+      SELECT s.mcap FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1
+    ) sn ON true
+    WHERE EXISTS (SELECT 1 FROM token_snapshots sx
+                  WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours')
+      AND (t.watchlist = true OR (sn.mcap >= ${mcapMin} AND sn.mcap <= ${mcapMax}))
+    ORDER BY (SELECT max(h.ts) FROM holder_samples h WHERE h.token_ca = t.ca) ASC NULLS FIRST
+    LIMIT ${n}
+  `);
+  return (rows as unknown as any[]).map((r) => r.ca as string);
+}
+
 /** Subset of the given CAs that do NOT yet exist in tokens (intake dedupe). */
 export async function filterUnknownCas(cas: string[]): Promise<string[]> {
   if (cas.length === 0) return [];

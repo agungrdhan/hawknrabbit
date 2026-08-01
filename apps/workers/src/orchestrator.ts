@@ -1,10 +1,11 @@
 import {
-  DexScreenerAdapter, HeliusAdapter, getEnv, pruneRawResponses, activeRefreshSet,
+  DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, getEnv, pruneRawResponses, activeRefreshSet,
   enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
+import { runHolderSampleOnce } from './jobs/holderSampler.js';
 import { runScoringOnce } from './jobs/scorer.js';
 import { runAlertsOnce } from './jobs/alerter.js';
 
@@ -40,10 +41,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(telegramEnabled() ? 'telegram: enabled' : 'telegram: dormant (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset — alerts stay in-app only)');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
+  const birdeye = new BirdeyeAdapter(env.birdeyeApiKey);
+  console.log(birdeye.enabled ? 'birdeye: enabled' : 'birdeye: dormant (BIRDEYE_API_KEY unset — holder sampling off)');
+
+  // Task 4 formalizes `ScoringConfig.accumulation` (config v3); until then this is a
+  // defensive, untyped read with a fallback so the sampler tier works against today's v2 configs.
+  const sampler = (await getActiveConfig() as any).accumulation?.sampler
+    ?? { capPerCycle: 15, intervalMin: 60, mcapMin: 300_000, mcapMax: 5_000_000 };
+  const HOLDER_SAMPLE_INTERVAL_MS = sampler.intervalMin * 60_000;
 
   let nextDiscovery: Date | null = null;
   let nextEnrichment: Date | null = null;
   let nextWalletIngest: Date | null = null;
+  let nextHolderSample: Date | null = null;
   let nextScoring: Date | null = null;
   let nextAlerts: Date | null = null;
   let nextPrune: Date | null = null;
@@ -75,6 +85,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runWalletIngestOnce(helius);
         console.log(new Date().toISOString(), 'wallet-ingest', r);
         nextWalletIngest = computeNextRun(now, WALLET_INGEST_INTERVAL_MS, now);
+      }
+      if (birdeye.enabled && dueNow(nextHolderSample, now)) {
+        const r = await runHolderSampleOnce(birdeye, sampler);
+        console.log(new Date().toISOString(), 'holder-sample', r);
+        nextHolderSample = computeNextRun(now, HOLDER_SAMPLE_INTERVAL_MS, now);
       }
       if (dueNow(nextScoring, now)) {
         const activeCas = await activeRefreshSet(150);

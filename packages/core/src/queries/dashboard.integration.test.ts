@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents } from '../db/schema.js';
-import { eq } from 'drizzle-orm';
-import { dashboardRows, tokenDetail } from './dashboard.js';
+import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples } from '../db/schema.js';
+import { eq, inArray } from 'drizzle-orm';
+import { dashboardRows, tokenDetail, holderSamplerTargets } from './dashboard.js';
 import { insertScore } from '../repo/scores.js';
 import { seedConfig } from '../db/seed.js';
 import { computeScore } from '../scoring/score.js';
@@ -97,5 +97,87 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     const row = await tokenDetail(ca);
     expect(row!.momentum6h).not.toBeNull();
     expect(row!.momentum6h!).toBeGreaterThan(0); // newer (richer snapshot) scores higher than older
+  });
+});
+
+describe('holderSamplerTargets (requires Postgres + migrations)', () => {
+  const CA_IN_BAND_UNSAMPLED = 'HSAMP_IN_BAND_UNSAMPLED';   // in band, never sampled -> sorts first
+  const CA_IN_BAND_SAMPLED = 'HSAMP_IN_BAND_SAMPLED';       // in band, sampled recently -> sorts after
+  const CA_OUT_OF_BAND = 'HSAMP_OUT_OF_BAND';               // out of band, not watchlisted -> excluded
+  const CA_WATCHLISTED_OUT_OF_BAND = 'HSAMP_WATCHLISTED';   // out of band but watchlisted -> included
+  const CA_STALE_SNAPSHOT = 'HSAMP_STALE';                  // in band but snapshot >48h -> excluded (inactive)
+  const CA_WATCHLISTED_NO_SNAPSHOT = 'HSAMP_WATCHLISTED_NO_SNAP'; // watchlisted, no snapshot at all -> excluded
+
+  const allCas = [
+    CA_IN_BAND_UNSAMPLED, CA_IN_BAND_SAMPLED, CA_OUT_OF_BAND,
+    CA_WATCHLISTED_OUT_OF_BAND, CA_STALE_SNAPSHOT, CA_WATCHLISTED_NO_SNAPSHOT,
+  ];
+
+  const recentTs = new Date(Date.now() - 3600_000);       // 1h ago -- inside 48h active window
+  const staleTs = new Date(Date.now() - 72 * 3600_000);   // 72h ago -- outside 48h active window
+  const MCAP_MIN = 300_000;
+  const MCAP_MAX = 5_000_000;
+
+  async function cleanup(): Promise<void> {
+    const db = getDb();
+    await db.delete(holderSamples).where(inArray(holderSamples.tokenCa, allCas));
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, allCas));
+    await db.delete(tokens).where(inArray(tokens.ca, allCas));
+  }
+
+  beforeAll(async () => {
+    await cleanup();
+    const db = getDb();
+    await db.insert(tokens).values([
+      { ca: CA_IN_BAND_UNSAMPLED, name: 'A', symbol: 'A', watchlist: false },
+      { ca: CA_IN_BAND_SAMPLED, name: 'B', symbol: 'B', watchlist: false },
+      { ca: CA_OUT_OF_BAND, name: 'C', symbol: 'C', watchlist: false },
+      { ca: CA_WATCHLISTED_OUT_OF_BAND, name: 'D', symbol: 'D', watchlist: true },
+      { ca: CA_STALE_SNAPSHOT, name: 'E', symbol: 'E', watchlist: false },
+      { ca: CA_WATCHLISTED_NO_SNAPSHOT, name: 'F', symbol: 'F', watchlist: true },
+    ]);
+    await db.insert(tokenSnapshots).values([
+      { tokenCa: CA_IN_BAND_UNSAMPLED, ts: recentTs, mcap: 1_000_000, source: 'dexscreener' },
+      { tokenCa: CA_IN_BAND_SAMPLED, ts: recentTs, mcap: 1_000_000, source: 'dexscreener' },
+      { tokenCa: CA_OUT_OF_BAND, ts: recentTs, mcap: 100, source: 'dexscreener' },
+      { tokenCa: CA_WATCHLISTED_OUT_OF_BAND, ts: recentTs, mcap: 100, source: 'dexscreener' },
+      { tokenCa: CA_STALE_SNAPSHOT, ts: staleTs, mcap: 1_000_000, source: 'dexscreener' },
+      // CA_WATCHLISTED_NO_SNAPSHOT deliberately has no snapshot row at all.
+    ]);
+    // CA_IN_BAND_SAMPLED has an existing holder sample -> it must rank after the never-sampled one.
+    await db.insert(holderSamples).values({ tokenCa: CA_IN_BAND_SAMPLED, holders: 500 });
+  });
+
+  afterAll(async () => {
+    await cleanup();
+    await closeDb();
+  });
+
+  it('includes in-band active-universe tokens and watchlisted tokens regardless of band', async () => {
+    const targets = await holderSamplerTargets(500, MCAP_MIN, MCAP_MAX);
+    expect(targets).toContain(CA_IN_BAND_UNSAMPLED);
+    expect(targets).toContain(CA_IN_BAND_SAMPLED);
+    expect(targets).toContain(CA_WATCHLISTED_OUT_OF_BAND);
+  });
+
+  it('excludes out-of-band non-watchlisted tokens, stale-snapshot tokens, and watchlisted tokens with no snapshot', async () => {
+    const targets = await holderSamplerTargets(500, MCAP_MIN, MCAP_MAX);
+    expect(targets).not.toContain(CA_OUT_OF_BAND);
+    expect(targets).not.toContain(CA_STALE_SNAPSHOT);
+    expect(targets).not.toContain(CA_WATCHLISTED_NO_SNAPSHOT);
+  });
+
+  it('orders least-recently-holder-sampled first (never-sampled ahead of previously-sampled)', async () => {
+    const targets = await holderSamplerTargets(500, MCAP_MIN, MCAP_MAX);
+    const idxUnsampled = targets.indexOf(CA_IN_BAND_UNSAMPLED);
+    const idxSampled = targets.indexOf(CA_IN_BAND_SAMPLED);
+    expect(idxUnsampled).toBeGreaterThanOrEqual(0);
+    expect(idxSampled).toBeGreaterThanOrEqual(0);
+    expect(idxUnsampled).toBeLessThan(idxSampled);
+  });
+
+  it('clamps and respects the cap', async () => {
+    const targets = await holderSamplerTargets(1, MCAP_MIN, MCAP_MAX);
+    expect(targets.length).toBeLessThanOrEqual(1);
   });
 });
