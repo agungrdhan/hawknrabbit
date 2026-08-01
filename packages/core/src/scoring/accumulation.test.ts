@@ -119,6 +119,29 @@ describe('evaluatePriceCondition', () => {
     expect(r.strong).toBe(false);
     expect(r.detail).toBe('insufficient data');
   });
+
+  it('met, NOT strong (user-ratified cap): drawdown 70% exceeds maxStrongDrawdownPct (65)', () => {
+    // Peak 100 (idx0), last 30 (idx12) -> drawdown 70%. Local minima [29 (idx7), 29.5 (idx9),
+    // 30 (idx11)] strictly increasing -> higherLows=true, lowerLows=false -> structureOk. met:
+    // 70% >= 25% dumpDrawdownPct. strong would need drawdown in [50,65]; 70 > 65 -> capped out.
+    const prices = [100, 95, 80, 60, 45, 38, 34, 29, 30, 29.5, 30.5, 30, 30];
+    const recent = [29.5, 30.5, 30, 30];
+    const r = evaluatePriceCondition(prices, recent, cfg);
+    expect(drawdownFromPeak(prices)).toBeCloseTo(70);
+    expect(r.met).toBe(true);
+    expect(r.strong).toBe(false);
+  });
+
+  it('met + strong: drawdown 55% sits inside the strong band [50, 65]', () => {
+    // Peak 100 (idx0), last 45 (idx12) -> drawdown 55%. Local minima [39 (idx7), 39.5 (idx9),
+    // 40 (idx11)] strictly increasing -> higherLows=true, lowerLows=false -> structureOk.
+    const prices = [100, 95, 80, 60, 45, 42, 40, 39, 40, 39.5, 40.5, 40, 45];
+    const recent = [39.5, 40.5, 40, 45];
+    const r = evaluatePriceCondition(prices, recent, cfg);
+    expect(drawdownFromPeak(prices)).toBeCloseTo(55);
+    expect(r.met).toBe(true);
+    expect(r.strong).toBe(true);
+  });
 });
 
 describe('evaluateHoldersCondition', () => {
@@ -146,16 +169,22 @@ describe('evaluateHoldersCondition', () => {
   });
 });
 
-describe('evaluateBuyersCondition (proxy: buys-count rising AND holders rising)', () => {
-  it('met + strong: buys delta > 0 and holders growth 10% (>= strong)', () => {
-    const buysFull = [50, 52, 55, 58, 60, 63, 65, 68, 70, 73, 76, 85];
+describe('evaluateBuyersCondition (proxy: buys-count rising AND holders rising; strong decorrelated from holders)', () => {
+  it('met + strong: buys growth 70% (>= strongBuysGrowthPct 50) with holders also rising 10%', () => {
+    const buysFull = [50, 52, 55, 58, 60, 63, 65, 68, 70, 73, 76, 85]; // pctChange(50,85)=70%
     const r = evaluateBuyersCondition(buysFull, [1000, 1030, 1060, 1100], cfg);
     expect(r.met).toBe(true);
     expect(r.strong).toBe(true);
   });
-  it('met, not strong: holders growth only 3%', () => {
-    const buysFull = [50, 52, 55, 58, 60, 63, 65, 68, 70, 73, 76, 85];
+  it('met + strong from buys growth ALONE: holders growth only 3% but buys growth 60%', () => {
+    const buysFull = [50, 52, 55, 58, 60, 63, 65, 68, 70, 73, 76, 80]; // pctChange(50,80)=60%
     const r = evaluateBuyersCondition(buysFull, [1000, 1015, 1020, 1030], cfg);
+    expect(r.met).toBe(true);
+    expect(r.strong).toBe(true);
+  });
+  it('met, NOT strong: buys growth only 20% despite holders growth 10% (decorrelated)', () => {
+    const buysFull = [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 60]; // pctChange(50,60)=20%
+    const r = evaluateBuyersCondition(buysFull, [1000, 1030, 1060, 1100], cfg); // holders +10%
     expect(r.met).toBe(true);
     expect(r.strong).toBe(false);
   });
@@ -190,6 +219,15 @@ describe('evaluateNetBuyCondition', () => {
     const r = evaluateNetBuyCondition([], [], cfg);
     expect(r.detail).toBe('insufficient data');
   });
+  it('insufficient data: a single sample cannot average a trend (< minSamples.recent 3)', () => {
+    const r = evaluateNetBuyCondition([50], [40], cfg);
+    expect(r.detail).toBe('insufficient data');
+  });
+  it('exactly minSamples.recent (3) points is sufficient', () => {
+    const r = evaluateNetBuyCondition([73, 76, 80], [40, 38, 35], cfg);
+    expect(r.detail).not.toBe('insufficient data');
+    expect(r.met).toBe(true);
+  });
 });
 
 describe('evaluateTopWalletsCondition', () => {
@@ -223,8 +261,8 @@ describe('evaluateTopWalletsCondition', () => {
   });
 });
 
-describe('evaluateLiquidityCondition', () => {
-  // 12 values, first 50000 last 50500 -> change 1% (<=15 stable, <=7.5 strong band); no big single step.
+describe('evaluateLiquidityCondition (user-ratified "stable-or-increasing": growth of ANY size passes)', () => {
+  // 12 values, first 50000 last 50500 -> change 1% (>=0 -> strong); no big single step.
   const stableStrong = [50000, 50200, 49800, 50100, 50300, 49900, 50000, 50200, 50400, 50100, 50300, 50500];
 
   it('met + strong: 1% overall change, no single-step pull', () => {
@@ -232,18 +270,27 @@ describe('evaluateLiquidityCondition', () => {
     expect(r.met).toBe(true);
     expect(r.strong).toBe(true);
   });
-  it('met, not strong: 10% overall change (between 7.5% and 15%)', () => {
-    const gradual = [50000, 50450, 50900, 51350, 51800, 52250, 52700, 53150, 53600, 54050, 54500, 55000];
-    const r = evaluateLiquidityCondition(gradual, cfg);
+  it('met + strong: +25% growth (growth of ANY size passes -- and is >=0, so strong)', () => {
+    // First 50000, last 62500 -> +25%. Monotonic small increments, no single-step pull.
+    const growth = [50000, 51136, 52272, 53409, 54545, 55681, 56818, 57954, 59090, 60227, 61363, 62500];
+    const r = evaluateLiquidityCondition(growth, cfg);
+    expect(r.met).toBe(true);
+    expect(r.strong).toBe(true);
+  });
+  it('met, NOT strong: a small -10% dip stays within the -liqStabilityPct(15) floor but is < 0', () => {
+    // First 50000, last 45000 -> -10%. Gradual decline, no single step >= 25% pull.
+    const dip = [50000, 49545, 49090, 48636, 48181, 47727, 47272, 46818, 46363, 45909, 45454, 45000];
+    const r = evaluateLiquidityCondition(dip, cfg);
     expect(r.met).toBe(true);
     expect(r.strong).toBe(false);
   });
-  it('unmet: overall change 20% exceeds liqStabilityPct (15%)', () => {
-    const drifting = [50000, 50900, 51800, 52700, 53600, 54500, 55400, 56300, 57200, 58100, 59000, 60000];
-    const r = evaluateLiquidityCondition(drifting, cfg);
+  it('unmet: -20% overall change breaches the -liqStabilityPct(15) floor', () => {
+    // First 50000, last 40000 -> -20%. Gradual decline, no single step >= 25% pull.
+    const decline = [50000, 49167, 48333, 47500, 46667, 45833, 45000, 44167, 43333, 42500, 41667, 40000];
+    const r = evaluateLiquidityCondition(decline, cfg);
     expect(r.met).toBe(false);
   });
-  it('unmet: single-step drop of 30% (>= liqPullPct 25%) vetoes met despite stable start/end', () => {
+  it('unmet: single-step drop of 30% (>= liqPullPct 25%) vetoes met despite a positive overall change', () => {
     const pulled = [50000, 50100, 35000, 45000, 48000, 49000, 49500, 49800, 50000, 50100, 50300, 50500];
     const r = evaluateLiquidityCondition(pulled, cfg);
     expect(r.met).toBe(false);
@@ -322,20 +369,26 @@ describe('detectAccumulation: status gates', () => {
   it('all 6 met but fewer than 4 strong -> accumulation (not high_confidence)', () => {
     // Weaken holders/buyers/netBuy to met-but-not-strong; price/topWallets/liquidity stay strong.
     // strongCount = 3 (price, topWallets, liquidity) < 4.
+    // buyers.strong is decorrelated from holders growth (buys growth alone gates it now), so buys
+    // must ALSO be weakened here to keep it met-not-strong regardless of the holders override.
     const input = baseline({
       holders: [1000, 1010, 1020, 1030], // +3% (met, not strong)
-      sells: [60, 58, 56, 54, 52, 50, 48, 45, 42, 60, 58, 55, 50], // recent-4 sells raised -> ratio 1.41 (met, not strong)
+      buys: [50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 69, 69.5, 70], // pctChange(50,70)=40% < strongBuysGrowthPct(50) -> met, not strong
+      sells: [60, 58, 56, 54, 52, 50, 48, 45, 42, 60, 58, 55, 50], // recent-4 sells raised -> avgBuys 69.125 vs avgSells 55.75, ratio 1.24 (met, not strong)
     });
     const r = detectAccumulation(input, cfg);
     expect(r.redFlags).toEqual([]);
     expect(r.metCount).toBe(6);
+    expect(r.conditions.buyers.strong).toBe(false);
     expect(r.status).toBe('accumulation');
   });
 
   it('exactly 5 conditions met, no red flags -> watch', () => {
-    // Only liquidity fails (20% overall drift > 15% stability); the other 5 stay baseline-met.
-    const drifting = [50000, 50900, 51800, 52700, 53600, 54500, 55400, 56300, 57200, 58100, 59000, 60000, 60000];
-    const input = baseline({ liquidity: drifting });
+    // Only liquidity fails: -20% overall decline breaches the -liqStabilityPct(15) floor (the
+    // user-ratified "stable-or-increasing" rule means only a DECLINE can fail met -- growth of
+    // any size passes). The other 5 stay baseline-met.
+    const declining = [50000, 49167, 48333, 47500, 46667, 45833, 45000, 44167, 43333, 42500, 41667, 40833, 40000];
+    const input = baseline({ liquidity: declining });
     const r = detectAccumulation(input, cfg);
     expect(r.conditions.liquidity.met).toBe(false);
     expect(r.metCount).toBe(5);
@@ -364,9 +417,13 @@ describe('detectAccumulation: status gates', () => {
     const input = baseline({
       holders: [1000, 1000, 1000, 1000], // 0% growth -> unmet, and knocks out buyers too (holdersGrowth not > 0)
       sells: [60, 58, 56, 54, 52, 50, 48, 45, 42, 90, 92, 95, 100], // netBuy unmet too
+      // +20% growth: under the user-ratified "growth of any size passes" rule this is now MET
+      // (and strong) -- still only 3 conditions met overall (price, topWallets, liquidity), < 4.
       liquidity: [50000, 50900, 51800, 52700, 53600, 54500, 55400, 56300, 57200, 58100, 59000, 60000, 60000],
     });
     const r = detectAccumulation(input, cfg);
+    expect(r.conditions.liquidity.met).toBe(true);
+    expect(r.metCount).toBe(3);
     expect(r.metCount).toBeLessThan(4);
     expect(r.status).toBe('none');
   });
@@ -408,13 +465,40 @@ describe('detectAccumulation: red flags (veto)', () => {
     expect(r.status).toBe('none');
   });
 
-  it('sharp distribution: sell-count spike (>=4x) reversing an earlier buying window -> none', () => {
+  it('sharp distribution: sell-count spike (>=4x distributionSellMult) reversing an earlier buying window -> none', () => {
     const buys = [50, 52, 55, 58, 60, 63, 65, 68, 70, 60, 58, 55, 50]; // recent-4 modest, avg 55.75
-    const sells = [30, 29, 28, 27, 26, 25, 24, 23, 22, 120, 125, 130, 135]; // earlierAvg~25.6, recentAvg~127.5 (>=4x)
+    const sells = [30, 29, 28, 27, 26, 25, 24, 23, 22, 120, 125, 130, 135]; // earlierAvg=26.0, recentAvg=127.5 (ratio ~4.9x)
     const input = baseline({ buys, sells });
     const r = detectAccumulation(input, cfg);
     expect(r.redFlags.some((f) => f.includes('distribution'))).toBe(true);
     expect(r.status).toBe('none');
+  });
+
+  it('distributionSellMult independence: fires on its own threshold even with washVolumeMult set sky-high', () => {
+    // Same shape as the flag above, but the sell-count ratio (~3.04x) is deliberately BELOW the
+    // default washVolumeMult (4) and even further below a sky-high override (100) -- proving flag
+    // 5 no longer borrows washVolumeMult. It stays >= a low distributionSellMult override (2).
+    const buys = [50, 52, 55, 58, 60, 63, 65, 68, 70, 60, 58, 55, 50]; // earlierAvg~60.1, recentAvg 55.75
+    const sells = [30, 29, 28, 27, 26, 25, 24, 23, 22, 75, 78, 80, 83]; // earlierAvg=26.0, recentAvg=79.0 (ratio ~3.04x)
+    const input = baseline({ buys, sells });
+    const customCfg = { ...cfg, washVolumeMult: 100, distributionSellMult: 2 };
+    const r = detectAccumulation(input, customCfg);
+    expect(r.redFlags.some((f) => f.includes('distribution'))).toBe(true);
+    expect(r.redFlags.some((f) => f.includes('wash'))).toBe(false);
+    expect(r.status).toBe('none');
+  });
+
+  it("extreme concentration: latest top10Pct (32%) >= extremeTop10Pct (30) vetoes even as it's RISING (otherwise a positive)", () => {
+    // top10 rises 20% -> 32% (a shrinking-then-growing top10 share would normally read as a
+    // whale-accumulation positive per the topWallets condition -- drop = 20-32 = -12 <= tolerance
+    // 2, so topWallets.met stays true) but the LATEST value crosses extremeTop10Pct regardless of
+    // trend direction, forcing a veto.
+    const input = baseline({ top10: [20, 25, 32] });
+    const r = detectAccumulation(input, cfg);
+    expect(r.conditions.topWallets.met).toBe(true); // rising concentration alone doesn't fail topWallets
+    expect(r.metCount).toBe(6); // every condition still individually met
+    expect(r.redFlags.some((f) => f.includes('extreme concentration'))).toBe(true);
+    expect(r.status).toBe('none'); // veto precedence: 6-met would otherwise be accumulation/high_confidence
   });
 
   it('red flags do not suppress the reported conditions -- everything is still computed', () => {

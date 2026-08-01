@@ -68,16 +68,21 @@ describe('DEFAULT_V3_CONFIG invariants', () => {
   it('ships the accumulation detector thresholds block with the plan-specified defaults', () => {
     expect(DEFAULT_V3_CONFIG.accumulation).toEqual({
       windowH: 24, recentSubWindowH: 6,
-      minSamples: { price: 12, holders: 4 },
-      dumpDrawdownPct: 25, consolidationBandPct: 12,
+      minSamples: { price: 12, holders: 4, recent: 3 },
+      dumpDrawdownPct: 25, maxStrongDrawdownPct: 65, consolidationBandPct: 12,
       minHolderGrowthPct: 2, strongHolderGrowthPct: 5,
+      strongBuysGrowthPct: 50,
       strongBuySellRatio: 1.5,
       topSellTolerancePct: 2, topDumpPct: 5,
       liqStabilityPct: 15, liqPullPct: 25,
       washVolumeMult: 4, washHolderGrowthPct: 0.5,
+      distributionSellMult: 4, extremeTop10Pct: 30,
       minAccumClips: 3,
       sampler: { capPerCycle: 15, intervalMin: 60, mcapMin: 300_000, mcapMax: 5_000_000 },
     });
+  });
+  it('still stays v3 (no version bump) -- new fields refresh via seed onConflictDoUpdate at next startup', () => {
+    expect(DEFAULT_V3_CONFIG.version).toBe('v3');
   });
 });
 

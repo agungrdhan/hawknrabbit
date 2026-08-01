@@ -13,6 +13,11 @@ export interface AccumSeriesPoint {
   sells: number | null;
 }
 
+/** CONTRACT: the caller MUST pre-window every series to cfg.windowH before calling
+ *  `detectAccumulation` -- this module trusts its input and does no windowing of its own.
+ *  `cfg.windowH` is stored/reported metadata only, never enforced here. (Task 5's
+ *  `accumulationSeries` query is the one responsible for producing an already-windowed
+ *  `AccumInput`.) */
 export interface AccumInput {
   /** Ascending ts, spanning cfg.windowH. */
   points: AccumSeriesPoint[];
@@ -21,8 +26,9 @@ export interface AccumInput {
   /** Ascending ts (from safety_checks history). */
   top10Pct: { ts: Date; pct: number }[];
   /** Smart-money / tracked-wallet aggregates for this token, or null when nothing is tracked.
-   *  NOTE: `topWalletSells` is part of the input contract but is not consumed by any condition
-   *  or red flag below -- design §2's math names no threshold for it. See task report. */
+   *  NOTE (user-ratified): `topWalletSells` is collected for v2 red-flag use; v1 detects
+   *  top-wallet dumping via top10Pct only -- this field is part of the input contract but is
+   *  not consumed by any condition or red flag below. See task report. */
   tracked: { netInflowSol: number; buyClips: number; topWalletSells: number } | null;
 }
 
@@ -109,7 +115,10 @@ function mean(values: number[]): number {
   return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-const INSUFFICIENT: AccumCondition = { met: false, strong: false, detail: 'insufficient data' };
+/** Factory, not a shared constant -- callers must never get a reference-shared object back. */
+function insufficient(): AccumCondition {
+  return { met: false, strong: false, detail: 'insufficient data' };
+}
 
 // ---------------------------------------------------------------------------
 // Condition evaluators -- each takes plain arrays/numbers + the cfg slice.
@@ -117,33 +126,35 @@ const INSUFFICIENT: AccumCondition = { met: false, strong: false, detail: 'insuf
 
 /** Design §2.1: consolidation-or-higher-lows, after a real dump, with no aggressive lower lows.
  *  `fullPrices` spans the whole window (drawdown + structure); `recentPrices` is the
- *  recentSubWindowH slice (consolidation band). Strong: drawdown >= 2x dumpDrawdownPct. */
+ *  recentSubWindowH slice (consolidation band). Strong (user-ratified cap): drawdown within
+ *  [2x dumpDrawdownPct, maxStrongDrawdownPct] -- a deeper dump is stronger conviction only up to
+ *  a point; beyond maxStrongDrawdownPct it reads as a catastrophe, not a meaningful dump. */
 export function evaluatePriceCondition(
   fullPrices: number[],
   recentPrices: number[],
   cfg: AccumulationConfig,
 ): AccumCondition {
-  if (fullPrices.length < cfg.minSamples.price) return INSUFFICIENT;
+  if (fullPrices.length < cfg.minSamples.price) return insufficient();
   const consolidating = isConsolidating(recentPrices, cfg.consolidationBandPct);
   const higherLows = hasHigherLows(fullPrices);
   const lowerLows = hasLowerLows(fullPrices);
   const drawdown = drawdownFromPeak(fullPrices);
   const structureOk = (consolidating || higherLows) && !lowerLows;
   const met = structureOk && drawdown >= cfg.dumpDrawdownPct;
-  const strong = met && drawdown >= cfg.dumpDrawdownPct * 2;
+  const strong = met && drawdown >= cfg.dumpDrawdownPct * 2 && drawdown <= cfg.maxStrongDrawdownPct;
   return {
     met,
     strong,
-    detail: `drawdown ${drawdown.toFixed(1)}% (need >=${cfg.dumpDrawdownPct}%); consolidating=${consolidating}, higherLows=${higherLows}, lowerLows=${lowerLows}`,
+    detail: `drawdown ${drawdown.toFixed(1)}% (need >=${cfg.dumpDrawdownPct}%, strong band [${cfg.dumpDrawdownPct * 2},${cfg.maxStrongDrawdownPct}]); consolidating=${consolidating}, higherLows=${higherLows}, lowerLows=${lowerLows}`,
   };
 }
 
 /** Design §2.2: net holder growth over the window. Strong: >= strongHolderGrowthPct. */
 export function evaluateHoldersCondition(holderValues: number[], cfg: AccumulationConfig): AccumCondition {
-  if (holderValues.length < cfg.minSamples.holders) return INSUFFICIENT;
+  if (holderValues.length < cfg.minSamples.holders) return insufficient();
   const growth = pctChange(holderValues[0]!, holderValues[holderValues.length - 1]!);
   const met = growth >= cfg.minHolderGrowthPct;
-  const strong = growth >= cfg.strongHolderGrowthPct;
+  const strong = met && growth >= cfg.strongHolderGrowthPct;
   return {
     met,
     strong,
@@ -152,34 +163,40 @@ export function evaluateHoldersCondition(holderValues: number[], cfg: Accumulati
 }
 
 /** Design §2.3 (honest proxy, no keyless unique-buyer data): buys-count rising over the FULL
- *  window AND holders rising. Strong: holders growth reaches the strong holder-growth bar
- *  (ties the proxy's strength to the doc's "high importance" holder signal). */
+ *  window AND holders rising. Strong (decorrelated from holders growth, reviewer-ratified):
+ *  buys-count growth itself reaches strongBuysGrowthPct -- no longer echoes holders.strong
+ *  toward the >=4-strong gate. */
 export function evaluateBuyersCondition(
   buysFull: number[],
   holderValues: number[],
   cfg: AccumulationConfig,
 ): AccumCondition {
   if (buysFull.length < cfg.minSamples.price || holderValues.length < cfg.minSamples.holders) {
-    return INSUFFICIENT;
+    return insufficient();
   }
   const buysDelta = buysFull[buysFull.length - 1]! - buysFull[0]!;
   const holdersGrowth = pctChange(holderValues[0]!, holderValues[holderValues.length - 1]!);
+  const buysGrowthPct = pctChange(buysFull[0]!, buysFull[buysFull.length - 1]!);
   const met = buysDelta > 0 && holdersGrowth > 0;
-  const strong = met && holdersGrowth >= cfg.strongHolderGrowthPct;
+  const strong = met && buysGrowthPct >= cfg.strongBuysGrowthPct;
   return {
     met,
     strong,
-    detail: `buys delta ${buysDelta} (proxy: buys rising AND holders rising, ${holdersGrowth.toFixed(1)}% holder growth)`,
+    detail: `buys delta ${buysDelta} (${buysGrowthPct.toFixed(1)}% buys growth, need >=${cfg.strongBuysGrowthPct}% for strong; proxy met via buys rising AND holders rising, ${holdersGrowth.toFixed(1)}% holder growth)`,
   };
 }
 
-/** Design §2.4: buys > sells averaged over the recent sub-window. Strong: ratio >= strongBuySellRatio. */
+/** Design §2.4: buys > sells averaged over the recent sub-window. Strong: ratio >= strongBuySellRatio.
+ *  Requires >= minSamples.recent points with BOTH buys and sells present in the recent sub-window,
+ *  else insufficient data (a 1-2 point average is not a trend). */
 export function evaluateNetBuyCondition(
   recentBuys: number[],
   recentSells: number[],
   cfg: AccumulationConfig,
 ): AccumCondition {
-  if (recentBuys.length === 0 || recentSells.length === 0) return INSUFFICIENT;
+  if (recentBuys.length < cfg.minSamples.recent || recentSells.length < cfg.minSamples.recent) {
+    return insufficient();
+  }
   const avgBuys = mean(recentBuys);
   const avgSells = mean(recentSells);
   const met = avgBuys > avgSells;
@@ -201,7 +218,7 @@ export function evaluateTopWalletsCondition(
   tracked: { netInflowSol: number; buyClips: number } | null,
   cfg: AccumulationConfig,
 ): AccumCondition {
-  if (top10Values.length < 2) return INSUFFICIENT;
+  if (top10Values.length < 2) return insufficient();
   const drop = top10Values[0]! - top10Values[top10Values.length - 1]!; // positive = top10 share shrank
   const met = drop <= cfg.topSellTolerancePct;
   const strong = met && tracked !== null && tracked.netInflowSol > 0 && tracked.buyClips >= cfg.minAccumClips;
@@ -215,24 +232,24 @@ export function evaluateTopWalletsCondition(
   };
 }
 
-/** Design §2.6: liquidity stable (|change| <= liqStabilityPct) with no single-step drop
- *  >= liqPullPct. Strong: |change| within half the stability band (twice as stable). */
+/** Design §2.6, user-ratified "stable-or-increasing" reading (doc line 90): liquidity growth of
+ *  ANY size passes -- met = change >= -liqStabilityPct (only a decline beyond the stability band
+ *  fails) AND no single-step drop >= liqPullPct. Strong: met AND change >= 0 (non-declining). */
 export function evaluateLiquidityCondition(liquidityValues: number[], cfg: AccumulationConfig): AccumCondition {
-  if (liquidityValues.length < cfg.minSamples.price) return INSUFFICIENT;
+  if (liquidityValues.length < cfg.minSamples.price) return insufficient();
   const change = pctChange(liquidityValues[0]!, liquidityValues[liquidityValues.length - 1]!);
   let maxStepDrop = 0;
   for (let i = 1; i < liquidityValues.length; i++) {
     const step = pctChange(liquidityValues[i - 1]!, liquidityValues[i]!);
     if (step < 0 && -step > maxStepDrop) maxStepDrop = -step;
   }
-  const stable = Math.abs(change) <= cfg.liqStabilityPct;
-  const noPull = maxStepDrop < cfg.liqPullPct;
-  const met = stable && noPull;
-  const strong = met && Math.abs(change) <= cfg.liqStabilityPct / 2;
+  const noPullStep = maxStepDrop < cfg.liqPullPct;
+  const met = change >= -cfg.liqStabilityPct && noPullStep;
+  const strong = met && change >= 0;
   return {
     met,
     strong,
-    detail: `liquidity change ${change.toFixed(1)}% (band +/-${cfg.liqStabilityPct}%), max single-step drop ${maxStepDrop.toFixed(1)}% (pull threshold ${cfg.liqPullPct}%)`,
+    detail: `liquidity change ${change.toFixed(1)}% (met if >=-${cfg.liqStabilityPct}%, strong if >=0% -- growth of any size passes), max single-step drop ${maxStepDrop.toFixed(1)}% (pull threshold ${cfg.liqPullPct}%)`,
   };
 }
 
@@ -251,6 +268,9 @@ function detectRedFlags(input: AccumInput, cfg: AccumulationConfig): string[] {
 
   // 1. Wash trading: a single point's volume spikes far above the average of all OTHER points
   //    while holders stayed roughly flat over the window (no organic growth behind the volume).
+  //    Baseline is leave-one-out (user-ratified): the spiking point itself is excluded from its
+  //    own comparison average, so a single spike can't inflate the very baseline it's judged
+  //    against.
   if (volumes.length >= 2 && holderValues.length >= 2) {
     const holdersGrowth = Math.abs(pctChange(holderValues[0]!, holderValues[holderValues.length - 1]!));
     if (holdersGrowth <= cfg.washHolderGrowthPct) {
@@ -275,6 +295,17 @@ function detectRedFlags(input: AccumInput, cfg: AccumulationConfig): string[] {
     }
   }
 
+  // 2b. Extreme concentration (user-ratified, doc §4): rising top10Pct is otherwise read as a
+  //     whale-accumulation positive (see topWallets condition) -- but once the LATEST top10Pct
+  //     crosses extremeTop10Pct, that's concentration risk regardless of trend direction, and it
+  //     vetoes outright.
+  if (top10Values.length > 0) {
+    const latest = top10Values[top10Values.length - 1]!;
+    if (latest >= cfg.extremeTop10Pct) {
+      flags.push(`extreme concentration: top10 at ${latest.toFixed(1)}% (>= ${cfg.extremeTop10Pct}%)`);
+    }
+  }
+
   // 3. Liquidity pull: any single consecutive-step drop >= liqPullPct.
   if (validLiquidity.length >= 2) {
     for (let i = 1; i < validLiquidity.length; i++) {
@@ -294,9 +325,8 @@ function detectRedFlags(input: AccumInput, cfg: AccumulationConfig): string[] {
   }
 
   // 5. Sharp distribution: an earlier sub-window looked like net buying, but the recent
-  //    sub-window shows sells spiking (reusing washVolumeMult as the general "spike" multiplier
-  //    -- the doc names no dedicated threshold for this flag; see task report) and now
-  //    dominating buys.
+  //    sub-window shows sells spiking (own dedicated threshold, distributionSellMult -- no
+  //    longer borrows washVolumeMult) and now dominating buys.
   if (input.points.length > 0) {
     const lastTs = input.points[input.points.length - 1]!.ts;
     const subStart = lastTs.getTime() - cfg.recentSubWindowH * 3_600_000;
@@ -309,7 +339,7 @@ function detectRedFlags(input: AccumInput, cfg: AccumulationConfig): string[] {
       const recentAvgBuys = mean(recent.map((p) => p.buys!));
       const recentAvgSells = mean(recent.map((p) => p.sells!));
       const wasAccumulating = earlierAvgBuys > earlierAvgSells;
-      const sellSpike = earlierAvgSells > 0 && recentAvgSells / earlierAvgSells >= cfg.washVolumeMult;
+      const sellSpike = earlierAvgSells > 0 && recentAvgSells / earlierAvgSells >= cfg.distributionSellMult;
       const distributionReversal = recentAvgSells > recentAvgBuys;
       if (wasAccumulating && sellSpike && distributionReversal) {
         flags.push('sharp distribution: sell-count spike after an earlier accumulation-looking window');

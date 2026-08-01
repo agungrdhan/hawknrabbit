@@ -39,11 +39,13 @@ export interface ScoringConfig {
 export interface AccumulationConfig {
   windowH: number;
   recentSubWindowH: number;
-  minSamples: { price: number; holders: number };
+  minSamples: { price: number; holders: number; recent: number };
   dumpDrawdownPct: number;
+  maxStrongDrawdownPct: number;
   consolidationBandPct: number;
   minHolderGrowthPct: number;
   strongHolderGrowthPct: number;
+  strongBuysGrowthPct: number;
   strongBuySellRatio: number;
   topSellTolerancePct: number;
   topDumpPct: number;
@@ -51,6 +53,8 @@ export interface AccumulationConfig {
   liqPullPct: number;
   washVolumeMult: number;
   washHolderGrowthPct: number;
+  distributionSellMult: number;
+  extremeTop10Pct: number;
   minAccumClips: number;
   sampler: { capPerCycle: number; intervalMin: number; mcapMin: number; mcapMax: number };
 }
@@ -103,13 +107,15 @@ export const DEFAULT_V2_CONFIG: ScoringConfig = {
 
 export const DEFAULT_ACCUMULATION_CONFIG: AccumulationConfig = {
   windowH: 24, recentSubWindowH: 6,
-  minSamples: { price: 12, holders: 4 },
-  dumpDrawdownPct: 25, consolidationBandPct: 12,
+  minSamples: { price: 12, holders: 4, recent: 3 },
+  dumpDrawdownPct: 25, maxStrongDrawdownPct: 65, consolidationBandPct: 12,
   minHolderGrowthPct: 2, strongHolderGrowthPct: 5,
+  strongBuysGrowthPct: 50,
   strongBuySellRatio: 1.5,
   topSellTolerancePct: 2, topDumpPct: 5,
   liqStabilityPct: 15, liqPullPct: 25,
   washVolumeMult: 4, washHolderGrowthPct: 0.5,
+  distributionSellMult: 4, extremeTop10Pct: 30,
   minAccumClips: 3,
   sampler: { capPerCycle: 15, intervalMin: 60, mcapMin: 300_000, mcapMax: 5_000_000 },
 };
