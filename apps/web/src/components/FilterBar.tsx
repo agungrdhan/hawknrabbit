@@ -42,7 +42,20 @@ export default function FilterBar(props: {
           onChange={(e) => set({ minScore: Number(e.target.value) })}
           className="w-14 bg-neutral-900 border border-neutral-700 rounded px-1" />
       </label>
-      <span className="text-neutral-600">showing {props.shown} of top-200 window · {props.total} tracked · refreshes 20s</span>
+      <label className="flex items-center gap-1">Accum ≥
+        <select value={f.accumMin} onChange={(e) => set({ accumMin: e.target.value as Filters['accumMin'] })}
+          className="bg-neutral-900 border border-neutral-700 rounded px-1">
+          <option value="any">Any</option>
+          <option value="watch">Watch</option>
+          <option value="accumulation">ACC</option>
+          <option value="high_confidence">HIGH</option>
+        </select>
+      </label>
+      <span className="text-neutral-600">
+        {f.accumMin !== 'any'
+          ? `showing ${props.shown} accum-flagged · ${props.total} tracked · refreshes 20s`
+          : `showing ${props.shown} of top-200 window · ${props.total} tracked · refreshes 20s`}
+      </span>
     </div>
   );
 }

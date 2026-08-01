@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dashboardRows, countTokens } from '@scanner/core';
+import { dashboardRows, accumDashboardRows, countTokens } from '@scanner/core';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,8 +8,11 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const q = url.searchParams;
   const limit = q.get('limit') ? Number(q.get('limit')) : 200;
+  const accum = q.get('accum'); // 'watch' | 'accumulation' | 'high_confidence' | null
   const [rows, total] = await Promise.all([
-    dashboardRows(Number.isFinite(limit) ? limit : 200),
+    accum === 'watch' || accum === 'accumulation' || accum === 'high_confidence'
+      ? accumDashboardRows(accum)
+      : dashboardRows(Number.isFinite(limit) ? limit : 200),
     countTokens(),
   ]);
   const minLiq = q.get('minLiq') ? Number(q.get('minLiq')) : null;

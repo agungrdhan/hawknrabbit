@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
 import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks } from '../db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
-import { dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet } from './dashboard.js';
+import { dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet, accumDashboardRows } from './dashboard.js';
 import { markRefreshAttempts } from '../repo/snapshots.js';
 import { insertScore } from '../repo/scores.js';
 import { seedConfig } from '../db/seed.js';
@@ -246,5 +246,54 @@ describe('activeRefreshSet rotation (requires Postgres + migrations)', () => {
     await markRefreshAttempts([CA_NEW]);
     const [row] = await getDb().select().from(tokens).where(eq(tokens.ca, CA_NEW));
     expect(row!.lastRefreshAt).not.toBeNull();
+  });
+});
+
+describe('accumDashboardRows (requires Postgres + migrations)', () => {
+  const CA_WATCH = 'ITEST_AF_WATCH';
+  const CA_ACC = 'ITEST_AF_ACC';
+  const CA_NONE = 'ITEST_AF_NONE';
+  const ALL = [CA_WATCH, CA_ACC, CA_NONE];
+  const fresh = new Date(Date.now() - 3600_000);
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.delete(accumulationChecks).where(inArray(accumulationChecks.tokenCa, ALL));
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await db.insert(tokens).values(ALL.map((ca) => ({ ca })));
+    // all three active (fresh snapshot); none have scores -> outside any top-200-by-conviction logic
+    await db.insert(tokenSnapshots).values(ALL.map((tokenCa) => ({ tokenCa, ts: fresh, mcap: 500_000, source: 'dexscreener' })));
+    await db.insert(accumulationChecks).values([
+      { tokenCa: CA_WATCH, ts: fresh, status: 'watch', conditions: {}, redFlags: [], windowH: 24 },
+      { tokenCa: CA_ACC, ts: fresh, status: 'accumulation', conditions: {}, redFlags: [], windowH: 24 },
+      { tokenCa: CA_NONE, ts: fresh, status: 'none', conditions: {}, redFlags: [], windowH: 24 },
+    ]);
+  });
+
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(accumulationChecks).where(inArray(accumulationChecks.tokenCa, ALL));
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await closeDb();
+  });
+
+  it('threshold watch includes watch+accumulation, excludes none', async () => {
+    const cas = (await accumDashboardRows('watch')).map((r) => r.ca);
+    expect(cas).toContain(CA_WATCH);
+    expect(cas).toContain(CA_ACC);
+    expect(cas).not.toContain(CA_NONE);
+  });
+
+  it('threshold accumulation excludes watch; higher rank sorts first', async () => {
+    const rows = await accumDashboardRows('accumulation');
+    const cas = rows.map((r) => r.ca);
+    expect(cas).toContain(CA_ACC);
+    expect(cas).not.toContain(CA_WATCH);
+    const watchRows = await accumDashboardRows('watch');
+    const iAcc = watchRows.findIndex((r) => r.ca === CA_ACC);
+    const iWatch = watchRows.findIndex((r) => r.ca === CA_WATCH);
+    expect(iAcc).toBeLessThan(iWatch); // rank DESC before conviction DESC
   });
 });

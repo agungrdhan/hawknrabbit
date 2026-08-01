@@ -6,7 +6,7 @@ describe('buildQuery', () => {
     expect(buildQuery(DEFAULT_FILTERS)).toBe('limit=200');
   });
   it('encodes non-default safety, minScore, minLiq, maxAgeHours', () => {
-    const qs = buildQuery({ safety: 'failed', minScore: 40, minLiq: 10_000, maxAgeHours: 72, mcapBand: 'any' });
+    const qs = buildQuery({ safety: 'failed', minScore: 40, minLiq: 10_000, maxAgeHours: 72, mcapBand: 'any', accumMin: 'any' });
     expect(qs).toContain('safety=failed');
     expect(qs).toContain('minScore=40');
     expect(qs).toContain('minLiq=10000');

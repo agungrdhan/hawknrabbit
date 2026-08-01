@@ -1,4 +1,5 @@
 export type McapBand = 'any' | 'lt100k' | '100k-1m' | '1m-10m' | 'gt10m';
+export type AccumMin = 'any' | 'watch' | 'accumulation' | 'high_confidence';
 
 export interface Filters {
   safety: 'notfailed' | 'all' | 'passed' | 'failed';
@@ -6,10 +7,11 @@ export interface Filters {
   minLiq: number | null;
   maxAgeHours: number | null;
   mcapBand: McapBand;
+  accumMin: AccumMin;
 }
 
 export const DEFAULT_FILTERS: Filters = {
-  safety: 'notfailed', minScore: 0, minLiq: null, maxAgeHours: null, mcapBand: 'any',
+  safety: 'notfailed', minScore: 0, minLiq: null, maxAgeHours: null, mcapBand: 'any', accumMin: 'any',
 };
 
 const BANDS: Record<McapBand, { min?: number; max?: number }> = {
@@ -30,6 +32,7 @@ export function buildQuery(f: Filters, limit = 200): string {
   const band = BANDS[f.mcapBand];
   if (band.min != null) qs.set('mcapMin', String(band.min));
   if (band.max != null) qs.set('mcapMax', String(band.max));
+  if (f.accumMin !== 'any') qs.set('accum', f.accumMin);
   qs.set('limit', String(limit));
   return qs.toString();
 }
