@@ -274,3 +274,6 @@ Branch: m2.2-accumulation-detection (stacked on m2.1, PR #7 open); Base: 09e4a70
 Plan: docs/superpowers/plans/2026-08-01-m2.2-accumulation-detection.md
 Env: live Postgres + M2.1 orchestrator + dev server RUNNING (agents hands-off); HELIUS + BIRDEYE keys set (telegram still unset); controller migrates/seeds/restarts.
 Source of truth: thinking-source/detection-rules.md (user's trading rules — literal mapping).
+
+M2.2 Task 1: complete (2f11d72..0dd30fd, review clean)
+  Minor (defer): negative-holder pass-through untested (contract-compliant); TOKEN_OVERVIEW_URL not exported (style).
