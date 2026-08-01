@@ -64,9 +64,13 @@ export default function TokenCharts(props: { ca: string; accumStatus: string | n
 
       {error && <div className="rounded border border-red-900 bg-red-950/60 px-3 py-1.5 text-xs text-red-300">{error}</div>}
       {loading && !data && <div className="h-64 animate-pulse rounded bg-neutral-900" />}
-      {data && <HeroChart data={data} hours={hours} />}
-      {data && <ScoreChart data={data} hours={hours} />}
-      {data && <LiqVolChart data={data} hours={hours} />}
+      {data && (
+        <div className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
+          <HeroChart data={data} hours={hours} />
+          <ScoreChart data={data} hours={hours} />
+          <LiqVolChart data={data} hours={hours} />
+        </div>
+      )}
     </div>
   );
 }
