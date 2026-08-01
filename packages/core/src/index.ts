@@ -65,6 +65,9 @@ export {
   latestAccumulationCheck,
   type AccumRow,
 } from './queries/accumulation.js';
+export {
+  tokenSeries, sparklines, type SeriesPoint, type TokenSeries,
+} from './queries/series.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,
