@@ -11,7 +11,9 @@ import { DEFAULT_V1_CONFIG } from '../scoring/config.js';
 import type { GateResult } from '../scoring/gates.js';
 
 const ca = 'DASH_CA_1';
-const ts = new Date('2026-07-30T00:00:00Z');
+// RELATIVE, not fixed: dashboardRows scopes to the active universe (snapshot <48h),
+// so a hardcoded date turns this suite into a calendar time-bomb (bitten once already).
+const ts = new Date(Date.now() - 3600_000); // 1h ago — safely inside the window
 const walletAddr = 'ITEST_WALLET_DASH_1';
 const walletTxSig = 'ITEST_SIG_DASH_1';
 
