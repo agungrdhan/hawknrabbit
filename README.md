@@ -20,7 +20,13 @@ Optional: set `BIRDEYE_API_KEY` in `.env` (free tier signup at
 https://birdeye.so) to enable the holder-count sampler used for accumulation
 detection. Without it the adapter stays dormant (feature just doesn't run —
 no errors). At the default sampler settings (15 calls/cycle, 60min cycle)
-this uses ~360 calls/day, within the free-tier daily budget.
+this uses ~360 calls/day (~10.8k calls/month). Birdeye's free tier is a
+MONTHLY compute-unit (CU) allowance plus a 1 req/s rate limit, not a daily
+call budget, and `token_overview` (the endpoint the sampler uses) costs more
+than 1 CU per call — verify ~10.8k calls/month against your plan's actual
+monthly CU allowance rather than assuming it fits. If you exhaust your CU
+budget, calls start failing with `birdeye HTTP 429`, which shows up as the
+first-error reason in the holder-sampler's per-cycle warning log.
 
 ## Tests
 

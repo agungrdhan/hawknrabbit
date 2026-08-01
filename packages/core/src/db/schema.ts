@@ -119,7 +119,7 @@ export const walletEvents = pgTable('wallet_events', {
 
 export const alerts = pgTable('alerts', {
   id: serial('id').primaryKey(),
-  type: text('type').notNull(), // 'convergence' | 'momentum' | 'safety_break'
+  type: text('type').notNull(), // 'convergence' | 'momentum' | 'safety_break' | 'accumulation'
   tokenCa: text('token_ca').notNull(),
   ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
   payload: jsonb('payload').notNull(),

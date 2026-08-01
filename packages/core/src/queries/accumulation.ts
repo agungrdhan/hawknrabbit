@@ -12,6 +12,12 @@ import type { AccumInput, AccumulationResult } from '../scoring/accumulation.js'
  * usefully be detected on but would be excluded by this filter. Ordered least-recently-checked
  * first (max(accumulation_checks.ts) ASC NULLS FIRST) so a capped per-cycle batch rotates
  * through the whole target set over time; never-checked tokens sort first.
+ *
+ * Note: the design's "≥ minHolderSamples holder samples" readiness pre-filter was intentionally
+ * dropped from this target set -- the detector runs unconditionally on every targeted token and
+ * simply records an insufficient-data check (all conditions unmet, status 'none') when a token
+ * doesn't yet have enough history. That's ~2.4k extra rows/day at the current band size, which
+ * ages out under the existing 14d accumulation_checks retention.
  */
 export async function accumulationTargets(cap = 60, mcapMin: number, mcapMax: number): Promise<string[]> {
   const n = Math.max(1, Math.min(500, Math.floor(cap)));
@@ -137,7 +143,7 @@ export async function latestAccumStatuses(
   const rows = await getDb().execute(sql`
     WITH ranked AS (
       SELECT token_ca, status, ts,
-        ROW_NUMBER() OVER (PARTITION BY token_ca ORDER BY ts DESC) AS rn
+        ROW_NUMBER() OVER (PARTITION BY token_ca ORDER BY ts DESC, id DESC) AS rn
       FROM accumulation_checks
       WHERE token_ca IN (${inList})
     )
@@ -165,6 +171,15 @@ export async function latestAccumStatuses(
  * exist for tokens the detector targeted. The pure evaluator does the actual transition
  * filtering, so returning "all latest+prev pairs" here (most of which are steady-state and
  * won't fire) is cheap and correct.
+ *
+ * Bounded to `latest.ts > now() - 30 minutes` (~3 detector cycles at the 10min detector
+ * cadence) so a token that transitioned into 'accumulation' and then leaves the detector's
+ * band entirely (pumps past mcapMax, rugs below mcapMin, or ages out of the 48h active-universe
+ * window) stops producing checks and DROPS OUT of this gather within ~30 minutes -- instead of
+ * having its last (accumulation, prev=watch) pair returned forever. Without this bound, that
+ * frozen pair re-enters `evaluateAccumulationTransitions` every call, and since its dedup key
+ * (`accum:{ca}:{status}:{floor(now/6h)}`) rolls to a new value every 6h bucket, it would mint a
+ * fresh alert every 6h indefinitely (bounded only by the 14d alert retention).
  */
 export async function recentAccumTransitions(): Promise<
   { tokenCa: string; status: string; prevStatus: string | null }[]
@@ -172,13 +187,13 @@ export async function recentAccumTransitions(): Promise<
   const rows = await getDb().execute(sql`
     WITH ranked AS (
       SELECT token_ca, status, ts,
-        ROW_NUMBER() OVER (PARTITION BY token_ca ORDER BY ts DESC) AS rn
+        ROW_NUMBER() OVER (PARTITION BY token_ca ORDER BY ts DESC, id DESC) AS rn
       FROM accumulation_checks
     )
     SELECT latest.token_ca AS "tokenCa", latest.status AS status, prev.status AS "prevStatus"
     FROM ranked latest
     LEFT JOIN ranked prev ON prev.token_ca = latest.token_ca AND prev.rn = latest.rn + 1
-    WHERE latest.rn = 1
+    WHERE latest.rn = 1 AND latest.ts > now() - interval '30 minutes'
   `);
 
   return (rows as unknown as any[]).map((r) => ({

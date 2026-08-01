@@ -271,6 +271,11 @@ function detectRedFlags(input: AccumInput, cfg: AccumulationConfig): string[] {
   //    Baseline is leave-one-out (user-ratified): the spiking point itself is excluded from its
   //    own comparison average, so a single spike can't inflate the very baseline it's judged
   //    against.
+  //    NOTE: `volume`/`buys`/`sells` come from DEX Screener as ROLLING 24h counters, not
+  //    per-snapshot deltas -- so a real spike at sample time is smoothed across the trailing 24h
+  //    window it's embedded in by the time it's observed here. This damps how sharply this
+  //    detector can react; washVolumeMult may need revisiting once real production history
+  //    accumulates and we can see how rolling-window smoothing actually shapes these ratios.
   if (volumes.length >= 2 && holderValues.length >= 2) {
     const holdersGrowth = Math.abs(pctChange(holderValues[0]!, holderValues[holderValues.length - 1]!));
     if (holdersGrowth <= cfg.washHolderGrowthPct) {
@@ -327,6 +332,10 @@ function detectRedFlags(input: AccumInput, cfg: AccumulationConfig): string[] {
   // 5. Sharp distribution: an earlier sub-window looked like net buying, but the recent
   //    sub-window shows sells spiking (own dedicated threshold, distributionSellMult -- no
   //    longer borrows washVolumeMult) and now dominating buys.
+  //    NOTE: same rolling-24h-counter caveat as red flag 1 -- `buys`/`sells` are DEX Screener's
+  //    rolling 24h counts, not per-sample deltas, so the earlier-vs-recent comparison is really
+  //    comparing two overlapping smoothed windows. distributionSellMult may need review once
+  //    real history shows how much this damps genuine sell spikes.
   if (input.points.length > 0) {
     const lastTs = input.points[input.points.length - 1]!.ts;
     const subStart = lastTs.getTime() - cfg.recentSubWindowH * 3_600_000;

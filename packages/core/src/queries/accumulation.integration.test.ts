@@ -190,7 +190,8 @@ describe('accumulationSeries (requires Postgres + migrations)', () => {
 describe('latestAccumStatuses / recentAccumTransitions / latestAccumulationCheck (requires Postgres + migrations)', () => {
   const CA_MULTI = 'ACCQ_STATUS_MULTI';   // 3 checks -> latest + prev
   const CA_SINGLE = 'ACCQ_STATUS_SINGLE'; // 1 check -> prevStatus null
-  const allCas = [CA_MULTI, CA_SINGLE];
+  const CA_STALE = 'ACCQ_STATUS_STALE';   // latest check is 2h old -> must NOT be returned
+  const allCas = [CA_MULTI, CA_SINGLE, CA_STALE];
 
   const unmet: AccumCondition = { met: false, strong: false, detail: 'insufficient data' };
   function fakeResult(status: AccumulationResult['status']): AccumulationResult {
@@ -214,12 +215,21 @@ describe('latestAccumStatuses / recentAccumTransitions / latestAccumulationCheck
     await db.insert(tokens).values([
       { ca: CA_MULTI, name: 'Multi', symbol: 'M' },
       { ca: CA_SINGLE, name: 'Single', symbol: 'S' },
+      { ca: CA_STALE, name: 'Stale', symbol: 'ST' },
     ]);
     // Insert in order: none -> watch -> accumulation (latest).
     await insertAccumulationCheck(CA_MULTI, fakeResult('none'), 24);
     await insertAccumulationCheck(CA_MULTI, fakeResult('watch'), 24);
     await insertAccumulationCheck(CA_MULTI, fakeResult('accumulation'), 24);
     await insertAccumulationCheck(CA_SINGLE, fakeResult('watch'), 24);
+    // Same watch -> accumulation transition shape as CA_MULTI, but the latest (accumulation) row
+    // is backdated 2h -- outside recentAccumTransitions' 30-minute freshness bound. Regression
+    // case for the stale-check re-fire bug: a frozen (accumulation, prev=watch) pair must drop
+    // out of the gather once its latest check goes stale, not be returned forever.
+    await db.insert(accumulationChecks).values([
+      { tokenCa: CA_STALE, status: 'watch', conditions: {}, redFlags: [], windowH: 24, ts: recentTs(3) },
+      { tokenCa: CA_STALE, status: 'accumulation', conditions: {}, redFlags: [], windowH: 24, ts: recentTs(2) },
+    ]);
   });
 
   afterAll(async () => {
@@ -244,6 +254,12 @@ describe('latestAccumStatuses / recentAccumTransitions / latestAccumulationCheck
     const byCa = new Map(rows.map((r) => [r.tokenCa, r]));
     expect(byCa.get(CA_MULTI)).toEqual({ tokenCa: CA_MULTI, status: 'accumulation', prevStatus: 'watch' });
     expect(byCa.get(CA_SINGLE)).toEqual({ tokenCa: CA_SINGLE, status: 'watch', prevStatus: null });
+  });
+
+  it('recentAccumTransitions: excludes a transition pair whose latest check is stale (>30 minutes old)', async () => {
+    const rows = await recentAccumTransitions();
+    const byCa = new Map(rows.map((r) => [r.tokenCa, r]));
+    expect(byCa.has(CA_STALE)).toBe(false);
   });
 
   it('latestAccumulationCheck: returns the full latest row', async () => {
