@@ -31,6 +31,14 @@ function txns24hOf(p: DsPair): number | null {
   return (buys ?? 0) + (sells ?? 0);
 }
 
+function buysOf(p: DsPair): number | null {
+  return p.txns?.h24?.buys ?? null;
+}
+
+function sellsOf(p: DsPair): number | null {
+  return p.txns?.h24?.sells ?? null;
+}
+
 function num(v: unknown): number | null {
   const n = typeof v === 'string' ? parseFloat(v) : typeof v === 'number' ? v : NaN;
   return Number.isFinite(n) ? n : null;
@@ -67,6 +75,8 @@ export function parseTokenPairs(
     volume24h: best.volume?.h24 ?? null,
     fetchedAt: now,
     txns24h: txns24hOf(best),
+    buys24h: buysOf(best),
+    sells24h: sellsOf(best),
   };
   return ok({ discovered, metrics }, now);
 }
@@ -123,6 +133,8 @@ export function parseTokenPairsMulti(
         volume24h: best.volume?.h24 ?? null,
         fetchedAt: now,
         txns24h: txns24hOf(best),
+        buys24h: buysOf(best),
+        sells24h: sellsOf(best),
       },
     });
   }

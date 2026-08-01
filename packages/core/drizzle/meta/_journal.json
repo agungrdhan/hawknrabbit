@@ -43,6 +43,13 @@
       "when": 1785498818543,
       "tag": "0005_fancy_nextwave",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1785558380968,
+      "tag": "0006_zippy_nehzno",
+      "breakpoints": true
     }
   ]
 }

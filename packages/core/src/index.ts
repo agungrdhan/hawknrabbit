@@ -30,7 +30,12 @@ export {
 export {
   latestSafetyByToken, failedSafetyList, passedSafetyList, type SafetyRow,
 } from './queries/tokens.js';
-export { configVersions, scoreHistory, wallets, walletEvents, alerts } from './db/schema.js';
+export {
+  configVersions, scoreHistory, wallets, walletEvents, alerts, holderSamples, accumulationChecks,
+} from './db/schema.js';
+export {
+  insertHolderSample, insertAccumulationCheck, latestHolderSampleAges,
+} from './repo/accumulation.js';
 export {
   DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, tierScore, ageScore,
   type ScoringConfig, type SubScoreKey, type Tier, type AgeBand,
