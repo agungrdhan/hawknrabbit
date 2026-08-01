@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { tokens, tokenSnapshots, safetyChecks, rawResponses } from '../db/schema.js';
 import type { DiscoveredToken, TokenMetrics } from '../types/domain.js';
@@ -73,6 +73,16 @@ export async function storeRaw(
     ts: new Date(),
     body: body as object,
   });
+}
+
+/**
+ * Stamp a refresh *attempt* for each CA, successful or not. activeRefreshSet rotates
+ * on this stamp; without it, tokens delisted from DEX Screener (no pairs -> no new
+ * snapshot) stay maximally stale and permanently occupy the capped refresh head.
+ */
+export async function markRefreshAttempts(cas: string[], at: Date = new Date()): Promise<void> {
+  if (cas.length === 0) return;
+  await getDb().update(tokens).set({ lastRefreshAt: at }).where(inArray(tokens.ca, cas));
 }
 
 /** Ensure a bare token identity row exists (FK target) without overwriting existing data. */

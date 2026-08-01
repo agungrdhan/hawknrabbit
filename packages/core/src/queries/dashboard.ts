@@ -133,7 +133,12 @@ export async function scoringInput(ca: string): Promise<ScoringInputRow | null> 
   };
 }
 
-/** Bounded set of CAs worth refreshing/scoring: watchlisted or snapshotted in the last 48h. */
+/**
+ * Bounded set of CAs worth refreshing/scoring: watchlisted or snapshotted in the last 48h.
+ * Rotates on last refresh *attempt* (see markRefreshAttempts), not last successful snapshot:
+ * delisted tokens never earn a new snapshot, so snapshot-based ordering left them
+ * permanently stalest and they clogged the entire capped head, starving live tokens.
+ */
 export async function activeRefreshSet(cap = 150): Promise<string[]> {
   const n = Math.max(1, Math.min(1000, Math.floor(cap)));
   const rows = await getDb().execute(sql`
@@ -141,8 +146,7 @@ export async function activeRefreshSet(cap = 150): Promise<string[]> {
     WHERE t.watchlist = true
        OR EXISTS (SELECT 1 FROM token_snapshots s
                   WHERE s.token_ca = t.ca AND s.ts > now() - interval '48 hours')
-    ORDER BY t.watchlist DESC,
-      (SELECT max(s2.ts) FROM token_snapshots s2 WHERE s2.token_ca = t.ca) ASC NULLS FIRST
+    ORDER BY t.watchlist DESC, t.last_refresh_at ASC NULLS FIRST
     LIMIT ${n}
   `);
   return (rows as unknown as any[]).map((r) => r.ca as string);

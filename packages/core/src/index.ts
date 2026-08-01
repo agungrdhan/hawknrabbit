@@ -24,7 +24,7 @@ export {
   BirdeyeAdapter, parseTokenOverview, type BirdeyeTokenOverviewResult,
 } from './adapters/birdeye.js';
 export {
-  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows,
+  upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows, markRefreshAttempts,
   ensureTokenExists,
 } from './repo/snapshots.js';
 export {
