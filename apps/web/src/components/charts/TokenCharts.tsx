@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import {
-  ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, Tooltip, Legend,
+  ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, Tooltip, Legend, Bar,
 } from 'recharts';
 import AccumPill from '../AccumPill';
 import { useSeries, type Hours, type TokenSeries } from './useSeries';
@@ -65,7 +65,8 @@ export default function TokenCharts(props: { ca: string; accumStatus: string | n
       {error && <div className="rounded border border-red-900 bg-red-950/60 px-3 py-1.5 text-xs text-red-300">{error}</div>}
       {loading && !data && <div className="h-64 animate-pulse rounded bg-neutral-900" />}
       {data && <HeroChart data={data} hours={hours} />}
-      {/* Task 5 mounts ScoreChart + LiqVolChart here */}
+      {data && <ScoreChart data={data} hours={hours} />}
+      {data && <LiqVolChart data={data} hours={hours} />}
     </div>
   );
 }
@@ -92,6 +93,47 @@ function HeroChart({ data, hours }: { data: TokenSeries; hours: Hours }) {
           <Line yAxisId="holders" dataKey="holders" name="holders" stroke={C.holders} dot={false} connectNulls strokeWidth={1.5} />
           <Area yAxisId="inflow" dataKey="inflow" name="smart inflow (SOL)" stroke={C.inflow}
             fill={C.inflow} fillOpacity={0.12} dot={false} connectNulls />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </ChartShell>
+  );
+}
+
+function ScoreChart({ data, hours }: { data: TokenSeries; hours: Hours }) {
+  const rows = mergeSeries({ conviction: data.conviction });
+  return (
+    <ChartShell title="Conviction history" height={140} empty={data.conviction.length === 0}>
+      <ResponsiveContainer>
+        <ComposedChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+          <XAxis dataKey="ts" type="number" domain={['dataMin', 'dataMax']} scale="time"
+            tickFormatter={(t) => fmtTime(t, hours)} stroke={C.text} fontSize={10} />
+          <YAxis domain={[0, 100]} stroke={C.text} fontSize={10} width={30} />
+          <Tooltip contentStyle={{ background: C.tip, border: '1px solid #333', fontSize: 11 }}
+            labelFormatter={(t) => new Date(t as number).toLocaleString()} />
+          <Line dataKey="conviction" name="conviction" stroke={C.price} dot={false} connectNulls strokeWidth={1.5} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </ChartShell>
+  );
+}
+
+function LiqVolChart({ data, hours }: { data: TokenSeries; hours: Hours }) {
+  const rows = mergeSeries({ liquidity: data.liquidity, volume: data.volume });
+  const empty = data.liquidity.length === 0 && data.volume.length === 0;
+  return (
+    <ChartShell title="Liquidity + volume" height={140} empty={empty} note="volume is DEX Screener 24h rolling">
+      <ResponsiveContainer>
+        <ComposedChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+          <XAxis dataKey="ts" type="number" domain={['dataMin', 'dataMax']} scale="time"
+            tickFormatter={(t) => fmtTime(t, hours)} stroke={C.text} fontSize={10} />
+          <YAxis yAxisId="liq" orientation="left" stroke={C.price} fontSize={10} width={52}
+            tickFormatter={(v) => `$${Intl.NumberFormat('en', { notation: 'compact' }).format(v as number)}`} />
+          <YAxis yAxisId="vol" orientation="right" hide />
+          <Tooltip contentStyle={{ background: C.tip, border: '1px solid #333', fontSize: 11 }}
+            labelFormatter={(t) => new Date(t as number).toLocaleString()} />
+          <Legend wrapperStyle={{ fontSize: 11 }} />
+          <Line yAxisId="liq" dataKey="liquidity" name="liquidity $" stroke={C.price} dot={false} connectNulls strokeWidth={1.5} />
+          <Bar yAxisId="vol" dataKey="volume" name="vol 24h $" fill={C.inflow} fillOpacity={0.4} />
         </ComposedChart>
       </ResponsiveContainer>
     </ChartShell>
