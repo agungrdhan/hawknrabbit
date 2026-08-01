@@ -7,6 +7,7 @@ import CopyCA from '@/components/CopyCA';
 import CompletenessPill from '@/components/CompletenessPill';
 import AccumPill from '@/components/AccumPill';
 import BubblemapsEmbed from '@/components/BubblemapsEmbed';
+import TokenChartsLazy from '@/components/charts/TokenChartsLazy';
 import { usd, ageLabel, freshness } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -170,6 +171,10 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
             </p>
           </>
         )}
+      </section>
+
+      <section className="rounded border border-neutral-800 p-3">
+        <TokenChartsLazy ca={row.ca} accumStatus={accumCheck?.status ?? null} />
       </section>
 
       <BubblemapsEmbed ca={row.ca} />
