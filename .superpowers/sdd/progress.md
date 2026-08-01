@@ -280,3 +280,4 @@ M2.2 Task 1: complete (2f11d72..0dd30fd, review clean)
 
 M2.2 Task 2: complete (c94912f..2c227be, review clean; migration 0006 APPLIED live; integration suite green live incl. new holder/accum cases)
   Minor (defer): insertAccumulationCheck loose typing until Task 4's AccumulationResult exists (tighten then).
+  CORRECTION to Task 2 entry: first live integration run had 1 failure — NOT Task 2's doing: dashboard.integration.test.ts used a fixed 2026-07-30 ts that aged out of the 48h active-universe window (calendar time-bomb, same class as the M1.5 momentum test). Fixed with relative ts; suite now fully green live.
