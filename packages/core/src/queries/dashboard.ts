@@ -220,6 +220,24 @@ export async function holderSamplerTargets(cap: number, mcapMin: number, mcapMax
   return (rows as unknown as any[]).map((r) => r.ca as string);
 }
 
+/**
+ * gmgn-stats tier targets: active universe (snapshot <48h) ∪ watchlist, rotated by
+ * last ATTEMPT (NULLS FIRST) so never-tried tokens go first and blocked ones can't
+ * clog the capped head. ~20/10min ⇒ full universe every ~16h.
+ */
+export async function gmgnStatsTargets(cap = 20): Promise<string[]> {
+  const n = Math.max(1, Math.min(500, Math.floor(cap)));
+  const rows = await getDb().execute(sql`
+    SELECT t.ca FROM tokens t
+    WHERE t.watchlist = true
+       OR EXISTS (SELECT 1 FROM token_snapshots s
+                  WHERE s.token_ca = t.ca AND s.ts > now() - interval '48 hours')
+    ORDER BY t.last_gmgn_attempt_at ASC NULLS FIRST
+    LIMIT ${n}
+  `);
+  return (rows as unknown as any[]).map((r) => r.ca as string);
+}
+
 /** Subset of the given CAs that do NOT yet exist in tokens (intake dedupe). */
 export async function filterUnknownCas(cas: string[]): Promise<string[]> {
   if (cas.length === 0) return [];

@@ -94,7 +94,7 @@ export async function ensureTokenExists(ca: string): Promise<void> {
  * Retention sweep (hourly tier): raw 48h; snapshots+scores 14d; wallet events 30d;
  * acked alerts 30d; unacked alerts 90d (stale unread alerts stop being useful
  * eventually too -- they just clutter the unread badge/list forever otherwise);
- * holder samples 30d; accumulation checks 14d.
+ * holder samples 30d; accumulation checks 14d; wallet stats 14d.
  */
 export async function pruneOldRows(): Promise<void> {
   const db = getDb();
@@ -106,6 +106,7 @@ export async function pruneOldRows(): Promise<void> {
   await db.execute(sql`DELETE FROM alerts WHERE acknowledged = false AND ts < now() - interval '90 days'`);
   await db.execute(sql`DELETE FROM holder_samples WHERE ts < now() - interval '30 days'`);
   await db.execute(sql`DELETE FROM accumulation_checks WHERE ts < now() - interval '14 days'`);
+  await db.execute(sql`DELETE FROM wallet_stats WHERE ts < now() - interval '14 days'`);
 }
 
 /** Delete raw_responses older than 48 hours (TTL enforcement). Kept for orchestrator call-site compat. */

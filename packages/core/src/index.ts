@@ -38,6 +38,9 @@ export {
   insertHolderSample, insertAccumulationCheck, latestHolderSampleAges,
 } from './repo/accumulation.js';
 export {
+  insertWalletStats, markGmgnAttempts, type GmgnStatsRow,
+} from './repo/walletStats.js';
+export {
   DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V3_CONFIG, DEFAULT_ACCUMULATION_CONFIG,
   tierScore, ageScore,
   type ScoringConfig, type SubScoreKey, type Tier, type AgeBand, type AccumulationConfig,
@@ -58,7 +61,7 @@ export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
 export {
   dashboardRows, accumDashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
-  enrichmentTargets, holderSamplerTargets,
+  enrichmentTargets, holderSamplerTargets, gmgnStatsTargets,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
 export {
