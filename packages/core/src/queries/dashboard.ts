@@ -87,25 +87,32 @@ const BASE = sql`
 `;
 
 function mapRow(r: any): DashboardRow {
+  const {
+    wsLatestTs, wsLatestTop10, wsLatestBundler, wsLatestPhishing, wsLatestInsiders,
+    wsLatestHolders, wsLatestFresh, wsLatestBundled,
+    wsPrevTs, wsPrevFresh, wsPrevBundled, wsPrevTop10, wsPrevBundlerP, wsPrevPhishing,
+    wsPrevInsiders, wsPrevHolders,
+    ...rest
+  } = r;
   return {
-    ...r,
+    ...rest,
     pairCreatedAt: r.pairCreatedAt ? new Date(r.pairCreatedAt) : null,
     firstSeenAt: new Date(r.firstSeenAt),
     snapshotTs: r.snapshotTs ? new Date(r.snapshotTs) : null,
     scoreTs: r.scoreTs ? new Date(r.scoreTs) : null,
     safetyTs: r.safetyTs ? new Date(r.safetyTs) : null,
     failReasons: r.failReasons ?? [],
-    wsLatest: r.wsLatestTs == null ? null : {
-      ts: new Date(r.wsLatestTs),
-      topHoldersPct: r.wsLatestTop10, bundlerPct: r.wsLatestBundler,
-      phishingPct: r.wsLatestPhishing, insidersPct: r.wsLatestInsiders,
-      holders: r.wsLatestHolders, freshWallets: r.wsLatestFresh, bundledWallets: r.wsLatestBundled,
+    wsLatest: wsLatestTs == null ? null : {
+      ts: new Date(wsLatestTs),
+      topHoldersPct: wsLatestTop10, bundlerPct: wsLatestBundler,
+      phishingPct: wsLatestPhishing, insidersPct: wsLatestInsiders,
+      holders: wsLatestHolders, freshWallets: wsLatestFresh, bundledWallets: wsLatestBundled,
     },
-    wsPrev: r.wsPrevTs == null ? null : {
-      ts: new Date(r.wsPrevTs),
-      topHoldersPct: r.wsPrevTop10, bundlerPct: r.wsPrevBundlerP,
-      phishingPct: r.wsPrevPhishing, insidersPct: r.wsPrevInsiders,
-      holders: r.wsPrevHolders, freshWallets: r.wsPrevFresh, bundledWallets: r.wsPrevBundled,
+    wsPrev: wsPrevTs == null ? null : {
+      ts: new Date(wsPrevTs),
+      topHoldersPct: wsPrevTop10, bundlerPct: wsPrevBundlerP,
+      phishingPct: wsPrevPhishing, insidersPct: wsPrevInsiders,
+      holders: wsPrevHolders, freshWallets: wsPrevFresh, bundledWallets: wsPrevBundled,
     },
   };
 }

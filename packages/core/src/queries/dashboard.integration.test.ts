@@ -25,6 +25,7 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     await db.delete(walletEvents).where(eq(walletEvents.txSig, walletTxSig));
     await db.delete(wallets).where(eq(wallets.address, walletAddr));
     await db.delete(accumulationChecks).where(eq(accumulationChecks.tokenCa, ca));
+    await db.delete(walletStats).where(eq(walletStats.tokenCa, ca));
     await db.delete(tokens).where(eq(tokens.ca, ca));
     await db.insert(tokens).values({ ca, name: 'Dash', symbol: 'DSH', imageUrl: 'https://img.example/dash.png' });
     await db.insert(tokenSnapshots).values({
@@ -60,6 +61,7 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     await db.delete(accumulationChecks).where(eq(accumulationChecks.tokenCa, ca));
     await db.delete(safetyChecks).where(eq(safetyChecks.tokenCa, ca));
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, ca));
+    await db.delete(walletStats).where(eq(walletStats.tokenCa, ca));
     // score_history has FK to tokens; delete via cascade-safe order handled by test DB or manual:
     await getDb().execute(sql`DELETE FROM score_history WHERE token_ca = ${ca}`);
     await db.delete(tokens).where(eq(tokens.ca, ca));
@@ -72,6 +74,15 @@ describe('dashboard queries (requires Postgres + migrations)', () => {
     expect(row!.conviction).toBe(90);
     expect(row!.mcap).toBe(1_000_000);
     expect(row!.safetyPassed).toBe(false);
+  });
+
+  it('has no wallet_stats rows -> wsLatest/wsPrev null, and no leaked flat ws* alias columns', async () => {
+    const row = await tokenDetail(ca);
+    expect(row).not.toBeNull();
+    expect(row!.wsLatest).toBeNull();
+    expect(row!.wsPrev).toBeNull();
+    expect((row as any).wsLatestTs).toBeUndefined();
+    expect((row as any).wsPrevTs).toBeUndefined();
   });
 
   it('round-trips imageUrl, txns24h, and counts active tracked wallets', async () => {
@@ -337,5 +348,34 @@ describe('quality laterals on tokenDetail (requires Postgres + migrations)', () 
   it('token with no wallet_stats -> nulls, not errors', async () => {
     const other = await tokenDetail('DOES_NOT_EXIST_QL');
     expect(other).toBeNull(); // unknown token — and known tokens without stats get wsLatest null (covered by any pre-existing token in other suites)
+  });
+});
+
+describe('quality laterals: same-ts tie-break (requires Postgres + migrations)', () => {
+  // Two wallet_stats rows sharing one ts -- ORDER BY ts DESC, id DESC must fall through
+  // to the serial id to break the tie, picking the row inserted (and thus committed) last.
+  const CA = 'ITEST_QL_TIEBREAK';
+  const sameTs = new Date(Date.now() - 3600_000);
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.delete(walletStats).where(eq(walletStats.tokenCa, CA));
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await db.insert(tokens).values({ ca: CA });
+    // Sequential inserts -> ascending id order, both sharing sameTs.
+    await db.insert(walletStats).values({ tokenCa: CA, ts: sameTs, freshWallets: 100 });
+    await db.insert(walletStats).values({ tokenCa: CA, ts: sameTs, freshWallets: 200 });
+  });
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(walletStats).where(eq(walletStats.tokenCa, CA));
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await closeDb();
+  });
+
+  it('wsLatest resolves to the higher-id row when ts ties', async () => {
+    const row = await tokenDetail(CA);
+    expect(row!.wsLatest!.freshWallets).toBe(200);
+    expect(row!.wsPrev!.freshWallets).toBe(100);
   });
 });
