@@ -13,11 +13,12 @@ import { usd, ageLabel, freshness, volMc, shortCa, compactNum } from '@/lib/form
 import FilterBar from './FilterBar';
 import CompletenessPill from './CompletenessPill';
 import AccumPill from './AccumPill';
+import QualityBadge from './QualityBadge';
 import CopyCA from './CopyCA';
 import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 import Sparkline from './Sparkline';
 
-const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_80px_70px_70px_60px_56px_60px_100px_90px] gap-x-2 px-2 items-center';
+const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_80px_70px_70px_70px_60px_56px_44px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
 
@@ -98,11 +99,13 @@ const TableRow = memo(function TableRow(props: {
       <div className={deltaClass(delta?.mcapDelta, now, delta?.changedAt)}>{usd(r.mcap)}</div>
       <div className={deltaClass(delta?.liquidityDelta, now, delta?.changedAt)}>{usd(r.liquidityUsd)}</div>
       <div className={deltaClass(delta?.volumeDelta, now, delta?.changedAt)}>{volMc(r.volume24h, r.mcap)}</div>
+      <div>{r.quality?.avgBuyUsd != null ? usd(r.quality.avgBuyUsd) : '—'}</div>
       <div>{compactNum(r.txns24h)}</div>
       <div className={r.trackedWallets == null ? 'text-neutral-600' : r.trackedWallets > 0 ? 'text-emerald-400' : 'text-neutral-500'}>
         {r.trackedWallets == null ? '—' : r.trackedWallets}
       </div>
       <div><AccumPill status={r.accumStatus} /></div>
+      <div><QualityBadge quality={r.quality} /></div>
       <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
       <div className={
         r.hardFail || r.failReasons.length ? 'text-red-400'
@@ -167,9 +170,11 @@ export default function DashboardTable() {
     { id: 'mcap', label: 'MCap', sortable: true },
     { id: 'liquidityUsd', label: 'Liq', sortable: true },
     { id: 'volume24h', label: 'Vol/MC', sortable: true },
+    { id: 'avgBuy', label: 'AvgBuy', sortable: false },
     { id: 'txns24h', label: 'Txns', sortable: false },
     { id: 'trackedWallets', label: '🐋', sortable: false },
     { id: 'accum', label: 'Accum', sortable: false },
+    { id: 'q', label: 'Q', sortable: false },
     { id: 'age', label: 'Age', sortable: true },
     { id: 'safety', label: 'Safety', sortable: false },
     { id: 'asof', label: 'As of', sortable: false },
@@ -221,6 +226,13 @@ export default function DashboardTable() {
           No tokens at this accumulation level yet.
           <p className="mt-1 text-xs text-neutral-600">
             The detector flags accumulation/watch as data accumulates — try Watch, or Any to clear.
+          </p>
+        </div>
+      ) : rows.length === 0 && !error && filters.view === 'quality' && filters.accumMin === 'any' ? (
+        <div className="py-16 text-center text-sm text-neutral-500">
+          No tokens meet the quality criteria yet.
+          <p className="mt-1 text-xs text-neutral-600">
+            GMGN data accumulates over ~16h — unchecked tokens appear as they qualify on market criteria. Switch View to All to see everything.
           </p>
         </div>
       ) : rows.length === 0 && !error ? (
