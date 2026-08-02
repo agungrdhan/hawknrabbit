@@ -1,6 +1,7 @@
 import { sql, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { tokens } from '../db/schema.js';
+import type { GmgnStatsRow } from '../repo/walletStats.js';
 
 export interface DashboardRow {
   ca: string; name: string; symbol: string;
@@ -15,6 +16,8 @@ export interface DashboardRow {
   safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
+  wsLatest: GmgnStatsRow | null; wsPrev: GmgnStatsRow | null;
+  birdeyeHolders: number | null; vBuy24hUsd: number | null; buys24h: number | null;
 }
 
 // Correlated-subquery joins: latest snapshot, latest score, latest safety per token.
@@ -33,7 +36,16 @@ const BASE = sql`
     sf.passed AS "safetyPassed", sf.fail_reasons AS "failReasons", sf.top10_holder_pct AS "top10HolderPct",
     sf.ts AS "safetyTs",
     tw.n AS "trackedWallets",
-    ac.status AS "accumStatus"
+    ac.status AS "accumStatus",
+    hs.holders AS "birdeyeHolders",
+    sn.buys_24h AS "buys24h",
+    ws1.ts AS "wsLatestTs", ws1.top_holders_pct AS "wsLatestTop10", ws1.bundler_pct AS "wsLatestBundler",
+    ws1.phishing_pct AS "wsLatestPhishing", ws1.insiders_pct AS "wsLatestInsiders",
+    ws1.holders AS "wsLatestHolders", ws1.fresh_wallets AS "wsLatestFresh", ws1.bundled_wallets AS "wsLatestBundled",
+    ws2.ts AS "wsPrevTs", ws2.fresh_wallets AS "wsPrevFresh", ws2.bundled_wallets AS "wsPrevBundled",
+    ws2.top_holders_pct AS "wsPrevTop10", ws2.bundler_pct AS "wsPrevBundlerP", ws2.phishing_pct AS "wsPrevPhishing",
+    ws2.insiders_pct AS "wsPrevInsiders", ws2.holders AS "wsPrevHolders",
+    be.v_buy AS "vBuy24hUsd"
   FROM tokens t
   LEFT JOIN LATERAL (
     SELECT * FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1
@@ -57,6 +69,21 @@ const BASE = sql`
   LEFT JOIN LATERAL (
     SELECT a.status FROM accumulation_checks a WHERE a.token_ca = t.ca ORDER BY a.ts DESC LIMIT 1
   ) ac ON true
+  LEFT JOIN LATERAL (
+    SELECT h.holders FROM holder_samples h WHERE h.token_ca = t.ca ORDER BY h.ts DESC LIMIT 1
+  ) hs ON true
+  LEFT JOIN LATERAL (
+    SELECT * FROM wallet_stats w WHERE w.token_ca = t.ca ORDER BY w.ts DESC, w.id DESC LIMIT 1
+  ) ws1 ON true
+  LEFT JOIN LATERAL (
+    SELECT * FROM wallet_stats w WHERE w.token_ca = t.ca ORDER BY w.ts DESC, w.id DESC OFFSET 1 LIMIT 1
+  ) ws2 ON true
+  LEFT JOIN LATERAL (
+    SELECT (r.body->'data'->>'vBuy24hUSD')::float AS v_buy
+    FROM raw_responses r
+    WHERE r.source = 'birdeye' AND r.endpoint = 'token_overview' AND r.token_ca = t.ca
+    ORDER BY r.ts DESC LIMIT 1
+  ) be ON true
 `;
 
 function mapRow(r: any): DashboardRow {
@@ -68,6 +95,18 @@ function mapRow(r: any): DashboardRow {
     scoreTs: r.scoreTs ? new Date(r.scoreTs) : null,
     safetyTs: r.safetyTs ? new Date(r.safetyTs) : null,
     failReasons: r.failReasons ?? [],
+    wsLatest: r.wsLatestTs == null ? null : {
+      ts: new Date(r.wsLatestTs),
+      topHoldersPct: r.wsLatestTop10, bundlerPct: r.wsLatestBundler,
+      phishingPct: r.wsLatestPhishing, insidersPct: r.wsLatestInsiders,
+      holders: r.wsLatestHolders, freshWallets: r.wsLatestFresh, bundledWallets: r.wsLatestBundled,
+    },
+    wsPrev: r.wsPrevTs == null ? null : {
+      ts: new Date(r.wsPrevTs),
+      topHoldersPct: r.wsPrevTop10, bundlerPct: r.wsPrevBundlerP,
+      phishingPct: r.wsPrevPhishing, insidersPct: r.wsPrevInsiders,
+      holders: r.wsPrevHolders, freshWallets: r.wsPrevFresh, bundledWallets: r.wsPrevBundled,
+    },
   };
 }
 

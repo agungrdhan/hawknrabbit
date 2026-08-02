@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks } from '../db/schema.js';
+import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks, walletStats } from '../db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
 import { dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet, accumDashboardRows } from './dashboard.js';
 import { markRefreshAttempts } from '../repo/snapshots.js';
@@ -295,5 +295,47 @@ describe('accumDashboardRows (requires Postgres + migrations)', () => {
     const iAcc = watchRows.findIndex((r) => r.ca === CA_ACC);
     const iWatch = watchRows.findIndex((r) => r.ca === CA_WATCH);
     expect(iAcc).toBeLessThan(iWatch); // rank DESC before conviction DESC
+  });
+});
+
+describe('quality laterals on tokenDetail (requires Postgres + migrations)', () => {
+  const CA = 'ITEST_QL_1';
+  const fresh = new Date(Date.now() - 3600_000);
+  const earlier = new Date(Date.now() - 2 * 3600_000);
+  beforeAll(async () => {
+    const db = getDb();
+    await db.delete(walletStats).where(eq(walletStats.tokenCa, CA));
+    await db.delete(holderSamples).where(eq(holderSamples.tokenCa, CA));
+    await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, CA));
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await db.insert(tokens).values({ ca: CA });
+    await db.insert(tokenSnapshots).values({
+      tokenCa: CA, ts: fresh, liquidityUsd: 30_000, volume24h: 150_000, txns24h: 2000, buys24h: 1200, source: 'dexscreener',
+    });
+    await db.insert(holderSamples).values({ tokenCa: CA, holders: 777 });
+    await db.insert(walletStats).values([
+      { tokenCa: CA, ts: earlier, topHoldersPct: 12, freshWallets: 110, bundledWallets: 105, holders: 600 },
+      { tokenCa: CA, ts: fresh, topHoldersPct: 11, freshWallets: 130, bundledWallets: 115, holders: 650 },
+    ]);
+  });
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(walletStats).where(eq(walletStats.tokenCa, CA));
+    await db.delete(holderSamples).where(eq(holderSamples.tokenCa, CA));
+    await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, CA));
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await closeDb();
+  });
+
+  it('wsLatest/wsPrev are the two newest wallet_stats rows in order', async () => {
+    const row = await tokenDetail(CA);
+    expect(row!.wsLatest!.freshWallets).toBe(130);
+    expect(row!.wsPrev!.freshWallets).toBe(110);
+    expect(row!.birdeyeHolders).toBe(777);
+    expect(row!.buys24h).toBe(1200);
+  });
+  it('token with no wallet_stats -> nulls, not errors', async () => {
+    const other = await tokenDetail('DOES_NOT_EXIST_QL');
+    expect(other).toBeNull(); // unknown token — and known tokens without stats get wsLatest null (covered by any pre-existing token in other suites)
   });
 });

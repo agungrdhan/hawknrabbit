@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dashboardRows, accumDashboardRows, countTokens, sparklines } from '@scanner/core';
+import { dashboardRows, accumDashboardRows, countTokens, sparklines, evaluateQuality, getActiveConfig, DEFAULT_QUALITY_CONFIG } from '@scanner/core';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,8 +42,20 @@ export async function GET(req: Request) {
     return true;
   });
 
-  const sparkMap = await sparklines(filtered.map((r) => r.ca));
-  const withSpark = filtered.map((r) => {
+  const view = q.get('view') === 'all' ? 'all' : 'quality'; // absent = quality (always-on default)
+  const qcfg = (await getActiveConfig()).quality ?? DEFAULT_QUALITY_CONFIG;
+  const withQuality = filtered.map((r) => ({
+    ...r,
+    quality: evaluateQuality({
+      liquidityUsd: r.liquidityUsd, volume24h: r.volume24h, txns24h: r.txns24h,
+      latest: r.wsLatest, prev: r.wsPrev, birdeyeHolders: r.birdeyeHolders,
+      vBuy24hUsd: r.vBuy24hUsd, buys24h: r.buys24h,
+    }, qcfg),
+  }));
+  const viewed = view === 'quality' ? withQuality.filter((r) => r.quality.verdict !== 'fail') : withQuality;
+
+  const sparkMap = await sparklines(viewed.map((r) => r.ca));
+  const withSpark = viewed.map((r) => {
     const spark = sparkMap.get(r.ca) ?? null;
     const sparkDir = !spark || spark.length < 2 ? null
       : spark[spark.length - 1]! > spark[0]! ? 'up'
