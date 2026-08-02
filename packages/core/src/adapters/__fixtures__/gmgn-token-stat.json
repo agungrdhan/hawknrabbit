@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "msg": "success",
+  "data": {
+    "address": "CeyZtFUiYP5oxCZ99urwHMvdCW67cY2yALknfrQppump",
+    "chain": "sol",
+    "symbol": "SYNTH",
+    "holder_count": 842,
+    "top_10_holder_rate": 0.183,
+    "bundler_trader_percentage": 0.042,
+    "entrapment_trader_percentage": 0.011,
+    "insider_percentage": 0.067,
+    "fresh_wallet_count": 57,
+    "bundled_wallet_count": 12
+  }
+}
