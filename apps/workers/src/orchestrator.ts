@@ -34,9 +34,10 @@ const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
 // ^ coupled to recentAccumTransitions()'s 30-minute freshness bound: raising this
 //   interval past 30min would make every check look stale and silently stop all
 //   accumulation alerts. Adjust both together (see queries/accumulation.ts).
-const GMGN_STATS_INTERVAL_MS = 600_000;   // 10min, after holder-sample before scoring
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
+// GMGN_STATS_INTERVAL_MS is config-driven (quality.gmgn.intervalMin) -- computed below
+// once the active config is loaded, same pattern as HOLDER_SAMPLE_INTERVAL_MS.
 
 // Entrypoint: `npm run orchestrator`
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -51,8 +52,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const helius = new HeliusAdapter(env.heliusApiKey);
   const birdeye = new BirdeyeAdapter(env.birdeyeApiKey);
   console.log(birdeye.enabled ? 'birdeye: enabled' : 'birdeye: dormant (BIRDEYE_API_KEY unset — holder sampling off)');
-  const gmgn = new GmgnAdapter();
-  console.log('gmgn: enabled (unofficial API — circuit-breaker degrade on block)');
 
   // ScoringConfig.accumulation is optional (v1/v2 rows predate it) -- fall back to the v3
   // defaults (DEFAULT_ACCUMULATION_CONFIG, fully non-optional/typed -- no cast needed) so the
@@ -62,8 +61,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const HOLDER_SAMPLE_INTERVAL_MS = sampler.intervalMin * 60_000;
 
   // ScoringConfig.quality is optional (v1/v2/v3 rows predate it) -- fall back to the v4
-  // defaults so the gmgn-stats tier still works against an older active config.
+  // defaults so the gmgn-stats tier still works against an older active config. Read once
+  // at startup (same pattern as the accumulation sampler above) -- a config change mid-run
+  // requires a restart to pick up new circuit/interval values.
   const qualityGmgnCfg = (await getActiveConfig()).quality?.gmgn ?? DEFAULT_QUALITY_CONFIG.gmgn;
+  const GMGN_STATS_INTERVAL_MS = qualityGmgnCfg.intervalMin * 60_000;
+  const gmgn = new GmgnAdapter(undefined, undefined, {
+    tripThreshold: qualityGmgnCfg.tripThreshold,
+    cooldownMs: qualityGmgnCfg.cooldownMin * 60_000,
+  });
+  console.log('gmgn: enabled (unofficial API — circuit-breaker degrade on block)');
 
   let nextDiscovery: Date | null = null;
   let nextEnrichment: Date | null = null;
@@ -108,14 +115,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         console.log(new Date().toISOString(), 'holder-sample', r);
         nextHolderSample = computeNextRun(now, HOLDER_SAMPLE_INTERVAL_MS, now);
       }
-      if (dueNow(nextGmgnStats, now)) {
-        const r = await runGmgnStatsOnce(gmgn, {
-          capPerCycle: qualityGmgnCfg.capPerCycle,
-          paceMs: qualityGmgnCfg.paceMs,
-        });
-        console.log(new Date().toISOString(), 'gmgn-stats', r);
-        nextGmgnStats = computeNextRun(now, GMGN_STATS_INTERVAL_MS, now);
-      }
       if (dueNow(nextScoring, now)) {
         const activeCas = await activeRefreshSet(150);
         const r = await runScoringOnce(activeCas);
@@ -133,6 +132,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runAlertsOnce(alertCfg);
         console.log(new Date().toISOString(), 'alerts', r);
         nextAlerts = computeNextRun(now, ALERTS_INTERVAL_MS, now);
+      }
+      // I8: gmgn-stats moved after alerts (was ahead of scoring/alerts in the serialized
+      // tick, delaying both every cycle it ran) -- now the lowest-priority tier, right
+      // before prune.
+      if (dueNow(nextGmgnStats, now)) {
+        const r = await runGmgnStatsOnce(gmgn, {
+          capPerCycle: qualityGmgnCfg.capPerCycle,
+          paceMs: qualityGmgnCfg.paceMs,
+        });
+        console.log(new Date().toISOString(), 'gmgn-stats', r);
+        nextGmgnStats = computeNextRun(now, GMGN_STATS_INTERVAL_MS, now);
       }
       if (dueNow(nextPrune, now)) {
         await pruneRawResponses();

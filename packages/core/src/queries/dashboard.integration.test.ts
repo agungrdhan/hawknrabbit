@@ -318,6 +318,7 @@ describe('quality laterals on tokenDetail (requires Postgres + migrations)', () 
     await db.delete(walletStats).where(eq(walletStats.tokenCa, CA));
     await db.delete(holderSamples).where(eq(holderSamples.tokenCa, CA));
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, CA));
+    await db.execute(sql`DELETE FROM raw_responses WHERE token_ca = ${CA}`);
     await db.delete(tokens).where(eq(tokens.ca, CA));
     await db.insert(tokens).values({ ca: CA });
     await db.insert(tokenSnapshots).values({
@@ -328,12 +329,20 @@ describe('quality laterals on tokenDetail (requires Postgres + migrations)', () 
       { tokenCa: CA, ts: earlier, topHoldersPct: 12, freshWallets: 110, bundledWallets: 105, holders: 600 },
       { tokenCa: CA, ts: fresh, topHoldersPct: 11, freshWallets: 130, bundledWallets: 115, holders: 650 },
     ]);
+    // C2: birdeye token_overview raw response — vBuy24hUSD/buy24h are the SAME-SOURCE
+    // numerator/denominator the avg-buy lateral must read (never DexScreener's buys24h).
+    await db.execute(sql`
+      INSERT INTO raw_responses (source, endpoint, token_ca, ts, body)
+      VALUES ('birdeye', 'token_overview', ${CA}, ${fresh.toISOString()}::timestamptz,
+              ${JSON.stringify({ data: { vBuy24hUSD: 50000, buy24h: 1000 } })}::jsonb)
+    `);
   });
   afterAll(async () => {
     const db = getDb();
     await db.delete(walletStats).where(eq(walletStats.tokenCa, CA));
     await db.delete(holderSamples).where(eq(holderSamples.tokenCa, CA));
     await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, CA));
+    await db.execute(sql`DELETE FROM raw_responses WHERE token_ca = ${CA}`);
     await db.delete(tokens).where(eq(tokens.ca, CA));
     await closeDb();
   });
@@ -344,6 +353,11 @@ describe('quality laterals on tokenDetail (requires Postgres + migrations)', () 
     expect(row!.wsPrev!.freshWallets).toBe(110);
     expect(row!.birdeyeHolders).toBe(777);
     expect(row!.buys24h).toBe(1200);
+  });
+  it('birdeye lateral surfaces same-source vBuy24hUsd and beBuys24h (C2)', async () => {
+    const row = await tokenDetail(CA);
+    expect(row!.vBuy24hUsd).toBe(50000);
+    expect(row!.beBuys24h).toBe(1000);
   });
   it('token with no wallet_stats -> nulls, not errors', async () => {
     const other = await tokenDetail('DOES_NOT_EXIST_QL');

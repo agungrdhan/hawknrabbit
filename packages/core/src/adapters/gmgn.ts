@@ -20,8 +20,8 @@ const BROWSER_HEADERS = (ca: string) => ({
   accept: 'application/json',
   referer: `https://gmgn.ai/sol/token/${ca}`,
 });
-const TRIP_THRESHOLD = 5;
-const COOLDOWN_MS = 30 * 60_000;
+const DEFAULT_TRIP_THRESHOLD = 5;
+const DEFAULT_COOLDOWN_MS = 30 * 60_000;
 
 export interface GmgnTokenStats {
   topHoldersPct: number | null; // 0-100
@@ -56,30 +56,47 @@ export function parseTokenStats(body: unknown): Omit<GmgnTokenStats, 'raw'> {
   if (!data || typeof data !== 'object') return empty;
   const d = data as Record<string, unknown>;
   return {
-    // Field names per the captured (synthetic) fixture — keep these comments in sync with it:
+    // Field names per the captured (synthetic) fixture, with `??` fallbacks to the other
+    // candidate names the research comment above cross-checked (I4: the adapter's own
+    // comment names candidates this mapping didn't try). Each `??` chain picks the raw
+    // (still-unscaled) value first, THEN passes it through pct()/num() -- coercion must
+    // happen after candidate selection, not before, or a present-but-wrong-shape first
+    // candidate could mask a valid second one.
     holders: num(d.holder_count),
     topHoldersPct: pct(d.top_10_holder_rate),
-    bundlerPct: pct(d.bundler_trader_percentage),
-    phishingPct: pct(d.entrapment_trader_percentage),
-    insidersPct: pct(d.insider_percentage),
-    freshWallets: num(d.fresh_wallet_count),
-    bundledWallets: num(d.bundled_wallet_count),
+    bundlerPct: pct(d.top_bundler_trader_percentage ?? d.bundler_trader_percentage),
+    phishingPct: pct(d.top_entrapment_trader_percentage ?? d.entrapment_trader_percentage),
+    insidersPct: pct(d.suspected_insider_hold_rate ?? d.rat_trader_amount_rate ?? d.insider_percentage),
+    // fresh/bundled wallet counts: token_stat likely doesn't carry these at all (see the
+    // README note below) -- token_wallet_tags_stat is the researched candidate endpoint,
+    // unverified while GMGN is blocked. Fallbacks kept here so a future unblock can
+    // confirm/deny without another code change.
+    freshWallets: num(d.fresh_wallet_count ?? d.fresh_wallets),
+    bundledWallets: num(d.bundled_wallet_count ?? d.bundler_wallets),
   };
 }
+
+export interface GmgnAdapterOpts { tripThreshold?: number; cooldownMs?: number }
 
 export class GmgnAdapter {
   readonly name = 'gmgn';
   readonly enabled = true; // no key needed; availability is governed by the circuit
   private consecutiveFailures = 0;
   private trippedAtMs: number | null = null;
+  private readonly tripThreshold: number;
+  private readonly cooldownMs: number;
   constructor(
     private readonly fetchImpl: typeof fetch = globalThis.fetch,
     private readonly nowMs: () => number = Date.now,
-  ) {}
+    opts?: GmgnAdapterOpts,
+  ) {
+    this.tripThreshold = opts?.tripThreshold ?? DEFAULT_TRIP_THRESHOLD;
+    this.cooldownMs = opts?.cooldownMs ?? DEFAULT_COOLDOWN_MS;
+  }
 
   async fetchTokenStats(ca: string): Promise<Result<GmgnTokenStats>> {
     if (this.trippedAtMs != null) {
-      if (this.nowMs() - this.trippedAtMs < COOLDOWN_MS) return stale('gmgn circuit open (cooldown)');
+      if (this.nowMs() - this.trippedAtMs < this.cooldownMs) return stale('gmgn circuit open (cooldown)');
       this.trippedAtMs = null;
       this.consecutiveFailures = 0;
     }
@@ -96,7 +113,7 @@ export class GmgnAdapter {
 
   private fail(reason: string): Result<GmgnTokenStats> {
     this.consecutiveFailures++;
-    if (this.consecutiveFailures >= TRIP_THRESHOLD) this.trippedAtMs = this.nowMs();
+    if (this.consecutiveFailures >= this.tripThreshold) this.trippedAtMs = this.nowMs();
     return err(reason);
   }
 }

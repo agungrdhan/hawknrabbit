@@ -18,6 +18,7 @@ export interface DashboardRow {
   accumStatus: string | null;
   wsLatest: GmgnStatsRow | null; wsPrev: GmgnStatsRow | null;
   birdeyeHolders: number | null; vBuy24hUsd: number | null; buys24h: number | null;
+  beBuys24h: number | null;
 }
 
 // Correlated-subquery joins: latest snapshot, latest score, latest safety per token.
@@ -45,7 +46,7 @@ const BASE = sql`
     ws2.ts AS "wsPrevTs", ws2.fresh_wallets AS "wsPrevFresh", ws2.bundled_wallets AS "wsPrevBundled",
     ws2.top_holders_pct AS "wsPrevTop10", ws2.bundler_pct AS "wsPrevBundlerP", ws2.phishing_pct AS "wsPrevPhishing",
     ws2.insiders_pct AS "wsPrevInsiders", ws2.holders AS "wsPrevHolders",
-    be.v_buy AS "vBuy24hUsd"
+    be.v_buy AS "vBuy24hUsd", be.be_buys24h AS "beBuys24h"
   FROM tokens t
   LEFT JOIN LATERAL (
     SELECT * FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1
@@ -79,7 +80,8 @@ const BASE = sql`
     SELECT * FROM wallet_stats w WHERE w.token_ca = t.ca ORDER BY w.ts DESC, w.id DESC OFFSET 1 LIMIT 1
   ) ws2 ON true
   LEFT JOIN LATERAL (
-    SELECT (r.body->'data'->>'vBuy24hUSD')::float AS v_buy
+    SELECT (r.body->'data'->>'vBuy24hUSD')::float AS v_buy,
+           (r.body->'data'->>'buy24h')::float AS be_buys24h
     FROM raw_responses r
     WHERE r.source = 'birdeye' AND r.endpoint = 'token_overview' AND r.token_ca = t.ca
     ORDER BY r.ts DESC LIMIT 1

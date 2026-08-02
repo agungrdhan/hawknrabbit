@@ -68,7 +68,9 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
   const quality = evaluateQuality({
     liquidityUsd: row.liquidityUsd, volume24h: row.volume24h, txns24h: row.txns24h,
     latest: row.wsLatest, prev: row.wsPrev, birdeyeHolders: row.birdeyeHolders,
-    vBuy24hUsd: row.vBuy24hUsd, buys24h: row.buys24h,
+    // Same-source numerator/denominator (both birdeye token_overview) -- see C2 in
+    // the M3.5 review: do NOT fall back to DexScreener's row.buys24h here.
+    vBuy24hUsd: row.vBuy24hUsd, buys24h: row.beBuys24h,
   }, qcfg);
   const statsAgeMs = row.wsLatest ? Date.now() - row.wsLatest.ts.getTime() : null;
 

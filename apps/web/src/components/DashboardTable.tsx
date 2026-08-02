@@ -221,6 +221,13 @@ export default function DashboardTable() {
             <div key={i} className="h-[30px] rounded bg-neutral-900 animate-pulse" />
           ))}
         </div>
+      ) : rows.length === 0 && !error && filters.accumMin !== 'any' && filters.view === 'quality' ? (
+        <div className="py-16 text-center text-sm text-neutral-500">
+          No accum-flagged tokens survive the Quality screen.
+          <p className="mt-1 text-xs text-neutral-600">
+            Switch View to All to see them.
+          </p>
+        </div>
       ) : rows.length === 0 && !error && filters.accumMin !== 'any' ? (
         <div className="py-16 text-center text-sm text-neutral-500">
           No tokens at this accumulation level yet.
@@ -232,7 +239,9 @@ export default function DashboardTable() {
         <div className="py-16 text-center text-sm text-neutral-500">
           No tokens meet the quality criteria yet.
           <p className="mt-1 text-xs text-neutral-600">
-            GMGN data accumulates over ~16h — unchecked tokens appear as they qualify on market criteria. Switch View to All to see everything.
+            Market criteria (liq/vol/txns) always apply; GMGN criteria show as ? until data arrives —
+            if GMGN is blocked (see server logs), rows are screened on market criteria only.
+            Switch View to All to see everything.
           </p>
         </div>
       ) : rows.length === 0 && !error ? (

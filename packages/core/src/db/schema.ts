@@ -2,6 +2,7 @@ import {
   pgTable, text, timestamp, doublePrecision, integer, boolean,
   jsonb, serial, index, uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 export const tokens = pgTable('tokens', {
   ca: text('ca').primaryKey(),                    // base token mint address
@@ -66,6 +67,14 @@ export const rawResponses = pgTable('raw_responses', {
   body: jsonb('body').notNull(),
 }, (t) => ({
   byTs: index('raw_ts_idx').on(t.ts),
+  // Partial index for the dashboard `be` lateral (queries/dashboard.ts), which filters
+  // raw_responses on source/endpoint/token_ca and orders by ts DESC per token. Without
+  // this, that lateral is a full seq scan of raw_responses per dashboard row (C1: 95ms ->
+  // 1.86s at scale). Scoped to birdeye token_overview rows only -- the only rows that
+  // lateral ever reads.
+  birdeyeOverviewIdx: index('raw_responses_birdeye_overview_idx')
+    .on(t.tokenCa, t.ts.desc())
+    .where(sql`source = 'birdeye' AND endpoint = 'token_overview'`),
 }));
 
 export const jobState = pgTable('job_state', {

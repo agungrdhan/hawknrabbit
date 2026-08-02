@@ -45,6 +45,13 @@ describe('GmgnAdapter circuit breaker', () => {
     now = 31 * 60_000; // past cooldown
     expect((await a.fetchTokenStats('CA')).status).toBe('error'); // retries again
   });
+  it('respects a custom tripThreshold (I7: config-driven, not hardcoded)', async () => {
+    let now = 0;
+    const a = new GmgnAdapter(failFetch, () => now, { tripThreshold: 2 });
+    for (let i = 0; i < 2; i++) expect((await a.fetchTokenStats('CA')).status).toBe('error');
+    const tripped = await a.fetchTokenStats('CA');
+    expect(tripped.status).toBe('stale'); // tripped after only 2 failures, not the default 5
+  });
   it('a success resets the failure count', async () => {
     let fail = true;
     const flaky = (async () => fail

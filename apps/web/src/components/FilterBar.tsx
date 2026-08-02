@@ -59,11 +59,13 @@ export default function FilterBar(props: {
         </select>
       </label>
       <span className="text-neutral-600">
-        {f.accumMin !== 'any'
-          ? `showing ${props.shown} accum-flagged · ${props.total} tracked · refreshes 20s`
-          : f.view === 'quality'
-            ? `showing ${props.shown} quality-screened · ${props.total} tracked · refreshes 20s`
-            : `showing ${props.shown} of top-200 window · ${props.total} tracked · refreshes 20s`}
+        {f.accumMin !== 'any' && f.view === 'quality'
+          ? `showing ${props.shown} accum-flagged (quality-screened) · ${props.total} tracked · refreshes 20s`
+          : f.accumMin !== 'any'
+            ? `showing ${props.shown} accum-flagged · ${props.total} tracked · refreshes 20s`
+            : f.view === 'quality'
+              ? `showing ${props.shown} quality-screened · ${props.total} tracked · refreshes 20s`
+              : `showing ${props.shown} of top-200 window · ${props.total} tracked · refreshes 20s`}
       </span>
     </div>
   );

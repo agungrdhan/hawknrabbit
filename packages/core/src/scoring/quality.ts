@@ -25,11 +25,16 @@ function marketCriterion(value: number | null, min: number, label: string) {
     ? { status: 'met' as const, detail: `${label} ${value.toLocaleString()} > ${min.toLocaleString()}` }
     : { status: 'violated' as const, detail: `${label} ${value.toLocaleString()} ≤ ${min.toLocaleString()}` };
 }
+/** Trims float noise (e.g. 9.000000000000002) out of a detail string without affecting
+ * the underlying comparison, which still runs on the untouched `value` (M10). */
+function fmtPct(value: number): number {
+  return Number(value.toFixed(1));
+}
 function maxPctCriterion(value: number | null | undefined, max: number, label: string) {
   if (value == null) return { status: 'unchecked' as const, detail: `${label}: no gmgn data` };
   return value < max
-    ? { status: 'met' as const, detail: `${label} ${value}% < ${max}%` }
-    : { status: 'violated' as const, detail: `${label} ${value}% ≥ ${max}%` };
+    ? { status: 'met' as const, detail: `${label} ${fmtPct(value)}% < ${max}%` }
+    : { status: 'violated' as const, detail: `${label} ${fmtPct(value)}% ≥ ${max}%` };
 }
 function trendCriterion(latest: number | null | undefined, prev: number | null | undefined, hasPrevRow: boolean, min: number, label: string) {
   if (latest == null) return { status: 'unchecked' as const, detail: `${label}: no gmgn data` };

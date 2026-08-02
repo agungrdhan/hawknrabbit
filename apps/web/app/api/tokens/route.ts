@@ -49,7 +49,10 @@ export async function GET(req: Request) {
     quality: evaluateQuality({
       liquidityUsd: r.liquidityUsd, volume24h: r.volume24h, txns24h: r.txns24h,
       latest: r.wsLatest, prev: r.wsPrev, birdeyeHolders: r.birdeyeHolders,
-      vBuy24hUsd: r.vBuy24hUsd, buys24h: r.buys24h,
+      // Same-source numerator/denominator: both from the birdeye token_overview lateral.
+      // sn.buys_24h (DexScreener) is a different provider's count and produced wildly
+      // wrong ratios when mixed with birdeye's vBuy24hUSD (C2) -- do NOT fall back to it.
+      vBuy24hUsd: r.vBuy24hUsd, buys24h: r.beBuys24h,
     }, qcfg),
   }));
   const viewed = view === 'quality' ? withQuality.filter((r) => r.quality.verdict !== 'fail') : withQuality;
@@ -60,7 +63,13 @@ export async function GET(req: Request) {
     const sparkDir = !spark || spark.length < 2 ? null
       : spark[spark.length - 1]! > spark[0]! ? 'up'
       : spark[spark.length - 1]! < spark[0]! ? 'down' : 'flat';
-    return { ...r, spark, sparkDir };
+    // M9: the dashboard only ever reads verdict/redFlags/avgBuyUsd (QualityBadge,
+    // DashboardTable's AvgBuy column) -- `criteria` is a full per-key breakdown (10
+    // entries with detail strings) only used on the token detail page, which fetches
+    // its own row server-side and doesn't go through this route. Omitting it here saves
+    // ~140KB/poll in All view.
+    const { criteria: _criteria, ...quality } = r.quality;
+    return { ...r, quality, spark, sparkDir };
   });
   return NextResponse.json({ rows: withSpark, total, serverTime: new Date().toISOString() });
 }

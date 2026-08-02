@@ -10,7 +10,10 @@ export type QualityCriterionKey = 'top10' | 'bundler' | 'phishing' | 'insiders' 
 export type QualityCriterionStatus = 'met' | 'violated' | 'unchecked';
 export interface QualityResult {
   verdict: 'pass' | 'fail' | 'unchecked';
-  criteria: Record<QualityCriterionKey, { status: QualityCriterionStatus; detail: string }>;
+  // M9: the dashboard list route (apps/web/app/api/tokens/route.ts) strips `criteria`
+  // from its response — only the token detail page's server-side fetch carries the full
+  // breakdown. Optional here so this mirror matches what actually arrives over the wire.
+  criteria?: Record<QualityCriterionKey, { status: QualityCriterionStatus; detail: string }>;
   redFlags: { freshRatio: boolean; bundledRatio: boolean };
   avgBuyUsd: number | null;
 }

@@ -23,7 +23,7 @@ export {
 export {
   BirdeyeAdapter, parseTokenOverview, type BirdeyeTokenOverviewResult,
 } from './adapters/birdeye.js';
-export { GmgnAdapter, parseTokenStats, type GmgnTokenStats } from './adapters/gmgn.js';
+export { GmgnAdapter, parseTokenStats, type GmgnTokenStats, type GmgnAdapterOpts } from './adapters/gmgn.js';
 export {
   upsertToken, insertSnapshot, insertSafety, storeRaw, pruneRawResponses, pruneOldRows, markRefreshAttempts,
   ensureTokenExists,
