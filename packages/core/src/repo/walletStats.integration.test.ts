@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { inArray } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
 import { tokens, tokenSnapshots, walletStats } from '../db/schema.js';
 import { insertWalletStats, markGmgnAttempts } from './walletStats.js';
@@ -40,6 +40,24 @@ describe('walletStats repo + gmgnStatsTargets (requires Postgres + migrations)',
   });
 
   it('targets: active ∪ watchlist, attempt-rotation order, stale excluded', async () => {
+    // Structurally self-diagnosing rather than size-dependent: verify the requested
+    // cap (5000) still exceeds today's real eligible universe (same predicate as the
+    // query) before trusting ordering assertions below. If this guard ever fires, the
+    // shared dev DB has grown past the clamp and gmgnStatsTargets' ceiling (currently
+    // 5000, see dashboard.ts) must be raised -- otherwise NULLS-FIRST real rows would
+    // silently push our fixtures past indexOf's reach, exactly like the flake this
+    // guard replaces.
+    const eligibleRows = (await getDb().execute(sql`
+      SELECT count(*)::int AS n FROM tokens t
+      WHERE t.watchlist = true
+         OR EXISTS (SELECT 1 FROM token_snapshots s
+                    WHERE s.token_ca = t.ca AND s.ts > now() - interval '48 hours')
+    `)) as unknown as Array<{ n: number }>;
+    const eligibleCount = eligibleRows[0]?.n ?? 0;
+    expect(eligibleCount + 5).toBeLessThanOrEqual(5000);
+
+    // 5000 == gmgnStatsTargets' clamp ceiling: request the full active universe so
+    // none of our fixtures can be truncated out before the ordering assertions below.
     const t = await gmgnStatsTargets(5000);
     const mine = t.filter((ca) => ALL.includes(ca));
     expect(mine).not.toContain(CA_STALE);
