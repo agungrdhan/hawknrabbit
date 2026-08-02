@@ -1,12 +1,13 @@
 import {
-  DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, getEnv, pruneRawResponses, activeRefreshSet,
-  enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
+  DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, GmgnAdapter, getEnv, pruneRawResponses,
+  activeRefreshSet, enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
   DEFAULT_ACCUMULATION_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
 import { runHolderSampleOnce } from './jobs/holderSampler.js';
+import { runGmgnStatsOnce } from './jobs/gmgnStats.js';
 import { runScoringOnce } from './jobs/scorer.js';
 import { runAccumDetectionOnce } from './jobs/accumDetector.js';
 import { runAlertsOnce } from './jobs/alerter.js';
@@ -33,6 +34,7 @@ const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
 // ^ coupled to recentAccumTransitions()'s 30-minute freshness bound: raising this
 //   interval past 30min would make every check look stale and silently stop all
 //   accumulation alerts. Adjust both together (see queries/accumulation.ts).
+const GMGN_STATS_INTERVAL_MS = 600_000;   // 10min, after holder-sample before scoring
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
 
@@ -49,6 +51,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const helius = new HeliusAdapter(env.heliusApiKey);
   const birdeye = new BirdeyeAdapter(env.birdeyeApiKey);
   console.log(birdeye.enabled ? 'birdeye: enabled' : 'birdeye: dormant (BIRDEYE_API_KEY unset — holder sampling off)');
+  const gmgn = new GmgnAdapter();
+  console.log('gmgn: enabled (unofficial API — circuit-breaker degrade on block)');
 
   // ScoringConfig.accumulation is optional (v1/v2 rows predate it) -- fall back to the v3
   // defaults (DEFAULT_ACCUMULATION_CONFIG, fully non-optional/typed -- no cast needed) so the
@@ -61,6 +65,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let nextEnrichment: Date | null = null;
   let nextWalletIngest: Date | null = null;
   let nextHolderSample: Date | null = null;
+  let nextGmgnStats: Date | null = null;
   let nextScoring: Date | null = null;
   let nextAccum: Date | null = null;
   let nextAlerts: Date | null = null;
@@ -98,6 +103,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runHolderSampleOnce(birdeye, sampler);
         console.log(new Date().toISOString(), 'holder-sample', r);
         nextHolderSample = computeNextRun(now, HOLDER_SAMPLE_INTERVAL_MS, now);
+      }
+      if (dueNow(nextGmgnStats, now)) {
+        // Task 4 threads config v4's quality.gmgn here (capPerCycle/paceMs) — literals
+        // below match the spec defaults until that field exists on ScoringConfig.
+        const r = await runGmgnStatsOnce(gmgn, { capPerCycle: 20, paceMs: 1500 });
+        console.log(new Date().toISOString(), 'gmgn-stats', r);
+        nextGmgnStats = computeNextRun(now, GMGN_STATS_INTERVAL_MS, now);
       }
       if (dueNow(nextScoring, now)) {
         const activeCas = await activeRefreshSet(150);
