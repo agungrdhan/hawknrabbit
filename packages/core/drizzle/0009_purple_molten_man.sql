@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS "raw_responses_birdeye_overview_idx" ON "raw_responses" USING btree ("token_ca","ts" DESC NULLS LAST) WHERE source = 'birdeye' AND endpoint = 'token_overview';

@@ -1,12 +1,13 @@
 import {
-  DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, getEnv, pruneRawResponses, activeRefreshSet,
-  enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
-  DEFAULT_ACCUMULATION_CONFIG,
+  DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, GmgnAdapter, getEnv, pruneRawResponses,
+  activeRefreshSet, enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
+  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
 import { runHolderSampleOnce } from './jobs/holderSampler.js';
+import { runGmgnStatsOnce } from './jobs/gmgnStats.js';
 import { runScoringOnce } from './jobs/scorer.js';
 import { runAccumDetectionOnce } from './jobs/accumDetector.js';
 import { runAlertsOnce } from './jobs/alerter.js';
@@ -35,6 +36,8 @@ const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
 //   accumulation alerts. Adjust both together (see queries/accumulation.ts).
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
+// GMGN_STATS_INTERVAL_MS is config-driven (quality.gmgn.intervalMin) -- computed below
+// once the active config is loaded, same pattern as HOLDER_SAMPLE_INTERVAL_MS.
 
 // Entrypoint: `npm run orchestrator`
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -43,7 +46,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cas.length === 0) console.warn('DISCOVERY_SEED_CAS not set — relying on feed discovery only');
   const { seedConfig } = await import('@scanner/core');
   await seedConfig(); // idempotent: guarantees v1 (inactive) and v2 (active) config rows exist (FK target for score_history)
-  console.log('config v1/v2/v3 ensured (v3 active)');
+  console.log('config v1..v4 ensured (v4 active)');
   console.log(telegramEnabled() ? 'telegram: enabled' : 'telegram: dormant (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset — alerts stay in-app only)');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
@@ -57,10 +60,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const sampler = accumCfg.sampler;
   const HOLDER_SAMPLE_INTERVAL_MS = sampler.intervalMin * 60_000;
 
+  // ScoringConfig.quality is optional (v1/v2/v3 rows predate it) -- fall back to the v4
+  // defaults so the gmgn-stats tier still works against an older active config. Read once
+  // at startup (same pattern as the accumulation sampler above) -- a config change mid-run
+  // requires a restart to pick up new circuit/interval values.
+  const qualityGmgnCfg = (await getActiveConfig()).quality?.gmgn ?? DEFAULT_QUALITY_CONFIG.gmgn;
+  const GMGN_STATS_INTERVAL_MS = qualityGmgnCfg.intervalMin * 60_000;
+  const gmgn = new GmgnAdapter(undefined, undefined, {
+    tripThreshold: qualityGmgnCfg.tripThreshold,
+    cooldownMs: qualityGmgnCfg.cooldownMin * 60_000,
+  });
+  console.log('gmgn: enabled (unofficial API — circuit-breaker degrade on block)');
+
   let nextDiscovery: Date | null = null;
   let nextEnrichment: Date | null = null;
   let nextWalletIngest: Date | null = null;
   let nextHolderSample: Date | null = null;
+  let nextGmgnStats: Date | null = null;
   let nextScoring: Date | null = null;
   let nextAccum: Date | null = null;
   let nextAlerts: Date | null = null;
@@ -116,6 +132,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runAlertsOnce(alertCfg);
         console.log(new Date().toISOString(), 'alerts', r);
         nextAlerts = computeNextRun(now, ALERTS_INTERVAL_MS, now);
+      }
+      // I8: gmgn-stats moved after alerts (was ahead of scoring/alerts in the serialized
+      // tick, delaying both every cycle it ran) -- now the lowest-priority tier, right
+      // before prune.
+      if (dueNow(nextGmgnStats, now)) {
+        const r = await runGmgnStatsOnce(gmgn, {
+          capPerCycle: qualityGmgnCfg.capPerCycle,
+          paceMs: qualityGmgnCfg.paceMs,
+        });
+        console.log(new Date().toISOString(), 'gmgn-stats', r);
+        nextGmgnStats = computeNextRun(now, GMGN_STATS_INTERVAL_MS, now);
       }
       if (dueNow(nextPrune, now)) {
         await pruneRawResponses();

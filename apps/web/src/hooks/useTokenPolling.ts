@@ -3,6 +3,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { diffRows, type RowDelta } from '@/lib/diff';
 import { buildQuery, type Filters } from '@/lib/filters';
 
+// Mirrored from packages/core/src/scoring/quality.ts (same pattern as TokenSeries in
+// useSeries.ts) — plain JSON shapes returned by the route, not imported from core.
+export type QualityCriterionKey = 'top10' | 'bundler' | 'phishing' | 'insiders' | 'holders'
+  | 'freshWallets' | 'bundledWallets' | 'liquidity' | 'volume' | 'txns';
+export type QualityCriterionStatus = 'met' | 'violated' | 'unchecked';
+export interface QualityResult {
+  verdict: 'pass' | 'fail' | 'unchecked';
+  // M9: the dashboard list route (apps/web/app/api/tokens/route.ts) strips `criteria`
+  // from its response — only the token detail page's server-side fetch carries the full
+  // breakdown. Optional here so this mirror matches what actually arrives over the wire.
+  criteria?: Record<QualityCriterionKey, { status: QualityCriterionStatus; detail: string }>;
+  redFlags: { freshRatio: boolean; bundledRatio: boolean };
+  avgBuyUsd: number | null;
+}
+
 export interface ApiRow {
   ca: string; name: string; symbol: string;
   pairCreatedAt: string | null; firstSeenAt: string; watchlist: boolean;
@@ -14,6 +29,7 @@ export interface ApiRow {
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
   spark: number[] | null; sparkDir: 'up' | 'down' | 'flat' | null;
+  quality: QualityResult | null;
 }
 
 export function useTokenPolling(filters: Filters, intervalMs = 20_000) {

@@ -2,6 +2,7 @@ import {
   pgTable, text, timestamp, doublePrecision, integer, boolean,
   jsonb, serial, index, uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 export const tokens = pgTable('tokens', {
   ca: text('ca').primaryKey(),                    // base token mint address
@@ -18,6 +19,10 @@ export const tokens = pgTable('tokens', {
   // no pairs). The refresh set rotates on this, not on last successful snapshot —
   // otherwise dead tokens stay maximally stale and permanently clog the capped head.
   lastRefreshAt: timestamp('last_refresh_at', { withTimezone: true }),
+  // last time the gmgn-stats tier ATTEMPTED this token (stamped success-or-not) — the
+  // rotation keys on attempts so blocked/missing tokens can't clog the capped head
+  // (same lesson as lastRefreshAt).
+  lastGmgnAttemptAt: timestamp('last_gmgn_attempt_at', { withTimezone: true }),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {
@@ -62,6 +67,14 @@ export const rawResponses = pgTable('raw_responses', {
   body: jsonb('body').notNull(),
 }, (t) => ({
   byTs: index('raw_ts_idx').on(t.ts),
+  // Partial index for the dashboard `be` lateral (queries/dashboard.ts), which filters
+  // raw_responses on source/endpoint/token_ca and orders by ts DESC per token. Without
+  // this, that lateral is a full seq scan of raw_responses per dashboard row (C1: 95ms ->
+  // 1.86s at scale). Scoped to birdeye token_overview rows only -- the only rows that
+  // lateral ever reads.
+  birdeyeOverviewIdx: index('raw_responses_birdeye_overview_idx')
+    .on(t.tokenCa, t.ts.desc())
+    .where(sql`source = 'birdeye' AND endpoint = 'token_overview'`),
 }));
 
 export const jobState = pgTable('job_state', {
@@ -150,3 +163,16 @@ export const accumulationChecks = pgTable('accumulation_checks', {
   redFlags: jsonb('red_flags').$type<string[]>().notNull().default([]),
   windowH: integer('window_h').notNull(),
 }, (t) => ({ byTokenTs: index('accum_token_ts_idx').on(t.tokenCa, t.ts) }));
+
+export const walletStats = pgTable('wallet_stats', {
+  id: serial('id').primaryKey(),
+  tokenCa: text('token_ca').notNull(),
+  ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
+  topHoldersPct: doublePrecision('top_holders_pct'),
+  bundlerPct: doublePrecision('bundler_pct'),
+  phishingPct: doublePrecision('phishing_pct'),
+  insidersPct: doublePrecision('insiders_pct'),
+  holders: integer('holders'),
+  freshWallets: integer('fresh_wallets'),
+  bundledWallets: integer('bundled_wallets'),
+}, (t) => ({ byTokenTs: index('wallet_stats_token_ts_idx').on(t.tokenCa, t.ts) }));

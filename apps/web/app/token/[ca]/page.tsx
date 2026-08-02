@@ -1,4 +1,4 @@
-import { tokenDetail, tokenTrackedWallets, latestAccumulationCheck } from '@scanner/core';
+import { tokenDetail, tokenTrackedWallets, latestAccumulationCheck, evaluateQuality, DEFAULT_QUALITY_CONFIG, getActiveConfig } from '@scanner/core';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import GateChecklist from '@/components/GateChecklist';
@@ -8,6 +8,7 @@ import CompletenessPill from '@/components/CompletenessPill';
 import AccumPill from '@/components/AccumPill';
 import BubblemapsEmbed from '@/components/BubblemapsEmbed';
 import TokenChartsLazy from '@/components/charts/TokenChartsLazy';
+import QualityChecklist from '@/components/QualityChecklist';
 import { usd, ageLabel, freshness } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -62,6 +63,16 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
   const accumConditions = accumCheck ? validConditions(accumCheck.conditions) : null;
   const subs = (row.subScores ?? {}) as Record<string, number>;
   const completeness = row.completeness as { active: number; total: number; pending?: string[] } | null;
+
+  const qcfg = (await getActiveConfig()).quality ?? DEFAULT_QUALITY_CONFIG;
+  const quality = evaluateQuality({
+    liquidityUsd: row.liquidityUsd, volume24h: row.volume24h, txns24h: row.txns24h,
+    latest: row.wsLatest, prev: row.wsPrev, birdeyeHolders: row.birdeyeHolders,
+    // Same-source numerator/denominator (both birdeye token_overview) -- see C2 in
+    // the M3.5 review: do NOT fall back to DexScreener's row.buys24h here.
+    vBuy24hUsd: row.vBuy24hUsd, buys24h: row.beBuys24h,
+  }, qcfg);
+  const statsAgeMs = row.wsLatest ? Date.now() - row.wsLatest.ts.getTime() : null;
 
   return (
     <main className="p-4 pb-10 max-w-3xl space-y-5">
@@ -127,6 +138,11 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
         <h2 className="text-xs uppercase text-neutral-500 mb-2">Safety gates (stage 4)</h2>
         <GateChecklist gates={row.gates as Record<string, string> | null} top10={row.top10HolderPct} />
         {row.failReasons.length > 0 && <p className="mt-2 text-xs text-red-400">Failed: {row.failReasons.join('; ')}</p>}
+      </section>
+
+      <section className="rounded border border-neutral-800 p-3">
+        <h2 className="text-xs uppercase text-neutral-500 mb-2">Quality criteria (GMGN)</h2>
+        <QualityChecklist quality={quality} statsAgeMs={statsAgeMs} />
       </section>
 
       <section className="rounded border border-neutral-800 p-3">

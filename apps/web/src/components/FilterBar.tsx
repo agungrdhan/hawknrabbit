@@ -12,6 +12,13 @@ export default function FilterBar(props: {
   const set = (patch: Partial<Filters>) => onChange({ ...f, ...patch });
   return (
     <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-400">
+      <label className="flex items-center gap-1">View
+        <select value={f.view} onChange={(e) => set({ view: e.target.value as Filters['view'] })}
+          className="bg-neutral-900 border border-neutral-700 rounded px-1">
+          <option value="quality">Quality</option>
+          <option value="all">All</option>
+        </select>
+      </label>
       <label className="flex items-center gap-1">Safety
         <select value={f.safety} onChange={(e) => set({ safety: e.target.value as Filters['safety'] })}
           className="bg-neutral-900 border border-neutral-700 rounded px-1">
@@ -52,9 +59,13 @@ export default function FilterBar(props: {
         </select>
       </label>
       <span className="text-neutral-600">
-        {f.accumMin !== 'any'
-          ? `showing ${props.shown} accum-flagged · ${props.total} tracked · refreshes 20s`
-          : `showing ${props.shown} of top-200 window · ${props.total} tracked · refreshes 20s`}
+        {f.accumMin !== 'any' && f.view === 'quality'
+          ? `showing ${props.shown} accum-flagged (quality-screened) · ${props.total} tracked · refreshes 20s`
+          : f.accumMin !== 'any'
+            ? `showing ${props.shown} accum-flagged · ${props.total} tracked · refreshes 20s`
+            : f.view === 'quality'
+              ? `showing ${props.shown} quality-screened · ${props.total} tracked · refreshes 20s`
+              : `showing ${props.shown} of top-200 window · ${props.total} tracked · refreshes 20s`}
       </span>
     </div>
   );

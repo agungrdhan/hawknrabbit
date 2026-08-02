@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dashboardRows, accumDashboardRows, countTokens, sparklines } from '@scanner/core';
+import { dashboardRows, accumDashboardRows, countTokens, sparklines, evaluateQuality, getActiveConfig, DEFAULT_QUALITY_CONFIG } from '@scanner/core';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,13 +42,34 @@ export async function GET(req: Request) {
     return true;
   });
 
-  const sparkMap = await sparklines(filtered.map((r) => r.ca));
-  const withSpark = filtered.map((r) => {
+  const view = q.get('view') === 'all' ? 'all' : 'quality'; // absent = quality (always-on default)
+  const qcfg = (await getActiveConfig()).quality ?? DEFAULT_QUALITY_CONFIG;
+  const withQuality = filtered.map((r) => ({
+    ...r,
+    quality: evaluateQuality({
+      liquidityUsd: r.liquidityUsd, volume24h: r.volume24h, txns24h: r.txns24h,
+      latest: r.wsLatest, prev: r.wsPrev, birdeyeHolders: r.birdeyeHolders,
+      // Same-source numerator/denominator: both from the birdeye token_overview lateral.
+      // sn.buys_24h (DexScreener) is a different provider's count and produced wildly
+      // wrong ratios when mixed with birdeye's vBuy24hUSD (C2) -- do NOT fall back to it.
+      vBuy24hUsd: r.vBuy24hUsd, buys24h: r.beBuys24h,
+    }, qcfg),
+  }));
+  const viewed = view === 'quality' ? withQuality.filter((r) => r.quality.verdict !== 'fail') : withQuality;
+
+  const sparkMap = await sparklines(viewed.map((r) => r.ca));
+  const withSpark = viewed.map((r) => {
     const spark = sparkMap.get(r.ca) ?? null;
     const sparkDir = !spark || spark.length < 2 ? null
       : spark[spark.length - 1]! > spark[0]! ? 'up'
       : spark[spark.length - 1]! < spark[0]! ? 'down' : 'flat';
-    return { ...r, spark, sparkDir };
+    // M9: the dashboard only ever reads verdict/redFlags/avgBuyUsd (QualityBadge,
+    // DashboardTable's AvgBuy column) -- `criteria` is a full per-key breakdown (10
+    // entries with detail strings) only used on the token detail page, which fetches
+    // its own row server-side and doesn't go through this route. Omitting it here saves
+    // ~140KB/poll in All view.
+    const { criteria: _criteria, ...quality } = r.quality;
+    return { ...r, quality, spark, sparkDir };
   });
   return NextResponse.json({ rows: withSpark, total, serverTime: new Date().toISOString() });
 }
