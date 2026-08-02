@@ -224,9 +224,11 @@ export async function holderSamplerTargets(cap: number, mcapMin: number, mcapMax
  * gmgn-stats tier targets: active universe (snapshot <48h) ∪ watchlist, rotated by
  * last ATTEMPT (NULLS FIRST) so never-tried tokens go first and blocked ones can't
  * clog the capped head. ~20/10min ⇒ full universe every ~16h.
+ * Ceiling is a safety clamp, not a semantic cap — production callers pass 20; it's
+ * raised to 5000 so tests can request the full active universe deterministically.
  */
 export async function gmgnStatsTargets(cap = 20): Promise<string[]> {
-  const n = Math.max(1, Math.min(500, Math.floor(cap)));
+  const n = Math.max(1, Math.min(5000, Math.floor(cap)));
   const rows = await getDb().execute(sql`
     SELECT t.ca FROM tokens t
     WHERE t.watchlist = true

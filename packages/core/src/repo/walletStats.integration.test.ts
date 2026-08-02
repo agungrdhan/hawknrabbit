@@ -40,7 +40,7 @@ describe('walletStats repo + gmgnStatsTargets (requires Postgres + migrations)',
   });
 
   it('targets: active ∪ watchlist, attempt-rotation order, stale excluded', async () => {
-    const t = await gmgnStatsTargets(500);
+    const t = await gmgnStatsTargets(5000);
     const mine = t.filter((ca) => ALL.includes(ca));
     expect(mine).not.toContain(CA_STALE);
     expect(mine).toContain(CA_WL);
