@@ -1,7 +1,7 @@
 import {
   DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, GmgnAdapter, getEnv, pruneRawResponses,
   activeRefreshSet, enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
-  DEFAULT_ACCUMULATION_CONFIG,
+  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
@@ -45,7 +45,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cas.length === 0) console.warn('DISCOVERY_SEED_CAS not set — relying on feed discovery only');
   const { seedConfig } = await import('@scanner/core');
   await seedConfig(); // idempotent: guarantees v1 (inactive) and v2 (active) config rows exist (FK target for score_history)
-  console.log('config v1/v2/v3 ensured (v3 active)');
+  console.log('config v1..v4 ensured (v4 active)');
   console.log(telegramEnabled() ? 'telegram: enabled' : 'telegram: dormant (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset — alerts stay in-app only)');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
@@ -60,6 +60,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const accumCfg = (await getActiveConfig()).accumulation ?? DEFAULT_ACCUMULATION_CONFIG;
   const sampler = accumCfg.sampler;
   const HOLDER_SAMPLE_INTERVAL_MS = sampler.intervalMin * 60_000;
+
+  // ScoringConfig.quality is optional (v1/v2/v3 rows predate it) -- fall back to the v4
+  // defaults so the gmgn-stats tier still works against an older active config.
+  const qualityGmgnCfg = (await getActiveConfig()).quality?.gmgn ?? DEFAULT_QUALITY_CONFIG.gmgn;
 
   let nextDiscovery: Date | null = null;
   let nextEnrichment: Date | null = null;
@@ -105,9 +109,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         nextHolderSample = computeNextRun(now, HOLDER_SAMPLE_INTERVAL_MS, now);
       }
       if (dueNow(nextGmgnStats, now)) {
-        // Task 4 threads config v4's quality.gmgn here (capPerCycle/paceMs) — literals
-        // below match the spec defaults until that field exists on ScoringConfig.
-        const r = await runGmgnStatsOnce(gmgn, { capPerCycle: 20, paceMs: 1500 });
+        const r = await runGmgnStatsOnce(gmgn, {
+          capPerCycle: qualityGmgnCfg.capPerCycle,
+          paceMs: qualityGmgnCfg.paceMs,
+        });
         console.log(new Date().toISOString(), 'gmgn-stats', r);
         nextGmgnStats = computeNextRun(now, GMGN_STATS_INTERVAL_MS, now);
       }

@@ -31,6 +31,19 @@ export interface ScoringConfig {
   // v3+: pure accumulation-detector thresholds (packages/core/src/scoring/accumulation.ts).
   // Optional for the same reason as `onchain` -- stored v1/v2 rows predate this field.
   accumulation?: AccumulationConfig;
+  // v4+: pure quality-criteria thresholds (packages/core/src/scoring/quality.ts).
+  // Optional for the same reason as `onchain`/`accumulation` -- stored v1/v2/v3 rows predate this field.
+  quality?: QualityConfig;
+}
+
+/** Config slice consumed by `evaluateQuality` (see scoring/quality.ts) and the
+ *  gmgn-stats fetch tier. Every threshold the quality engine compares against lives
+ *  here -- zero magic numbers in the evaluation logic itself. */
+export interface QualityConfig {
+  top10Pct: number; bundlerPct: number; phishingPct: number; insidersPct: number;
+  minHolders: number; minFreshWallets: number; minBundledWallets: number; ratioFlagPct: number;
+  minLiquidityUsd: number; minVolume24h: number; minTxns24h: number;
+  gmgn: { capPerCycle: number; intervalMin: number; paceMs: number; tripThreshold: number; cooldownMin: number };
 }
 
 /** Config slice consumed by `detectAccumulation` (see scoring/accumulation.ts) and the
@@ -126,6 +139,19 @@ export const DEFAULT_V3_CONFIG: ScoringConfig = {
   accumulation: DEFAULT_ACCUMULATION_CONFIG,
 };
 
+export const DEFAULT_QUALITY_CONFIG: QualityConfig = {
+  top10Pct: 15, bundlerPct: 30, phishingPct: 30, insidersPct: 5,
+  minHolders: 500, minFreshWallets: 100, minBundledWallets: 100, ratioFlagPct: 40,
+  minLiquidityUsd: 20_000, minVolume24h: 100_000, minTxns24h: 1500,
+  gmgn: { capPerCycle: 20, intervalMin: 10, paceMs: 1500, tripThreshold: 5, cooldownMin: 30 },
+};
+
+export const DEFAULT_V4_CONFIG: ScoringConfig = {
+  ...DEFAULT_V3_CONFIG,
+  version: 'v4',
+  quality: DEFAULT_QUALITY_CONFIG,
+};
+
 /** First tier (descending by min) whose min the value meets; 0 if none. */
 export function tierScore(value: number, tiers: Tier[]): number {
   for (const t of tiers) if (value >= t.min) return t.score;
@@ -140,11 +166,11 @@ export function ageScore(ageHours: number, bands: AgeBand[]): number {
 
 let cached: ScoringConfig | null = null;
 
-/** Load the active config row; fall back to DEFAULT_V3_CONFIG. Cached per process. */
+/** Load the active config row; fall back to DEFAULT_V4_CONFIG. Cached per process. */
 export async function getActiveConfig(): Promise<ScoringConfig> {
   if (cached) return cached;
   const rows = await getDb().select().from(configVersions).where(eq(configVersions.active, true)).limit(1);
-  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V3_CONFIG;
+  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V4_CONFIG;
   return cached;
 }
 

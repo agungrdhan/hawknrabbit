@@ -41,9 +41,10 @@ export {
   insertWalletStats, markGmgnAttempts, type GmgnStatsRow,
 } from './repo/walletStats.js';
 export {
-  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V3_CONFIG, DEFAULT_ACCUMULATION_CONFIG,
+  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V3_CONFIG, DEFAULT_V4_CONFIG,
+  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG,
   tierScore, ageScore,
-  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand, type AccumulationConfig,
+  type ScoringConfig, type SubScoreKey, type Tier, type AgeBand, type AccumulationConfig, type QualityConfig,
 } from './scoring/config.js';
 export {
   detectAccumulation,
@@ -56,6 +57,10 @@ export {
   computeScore, scanScore, structureScore, onchainScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
 } from './scoring/score.js';
+export {
+  evaluateQuality,
+  type CriterionKey, type CriterionStatus, type QualityInput, type QualityResult,
+} from './scoring/quality.js';
 export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
 export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
