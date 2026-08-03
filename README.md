@@ -11,6 +11,7 @@ Solana-first research scanner: discovery → snapshots → hard safety gates →
 - History charts from own DB: divergence hero (price vs holders vs smart inflow), conviction, liquidity/volume — 24h/7d/14d.
 - 24h price sparklines per row.
 - Always-on Quality view: 10 GMGN/market criteria (two-tier: market strict, GMGN lenient-until-checked), 🚩 fresh/bundled ratio flags, avg-buy column.
+- Post-Dump scanner tab: 15-criterion bottom-fishing screen (ATH drawdown band, dev/snipers/rug intel, higher-low + MA20/50 structure from own history).
 
 ### M3 — accum filter + history charts
 
@@ -21,6 +22,16 @@ The dashboard, series API, and per-row sparklines all read from the scanner's ow
 GMGN's per-token stats API is unofficial (no public docs, no auth) — the adapter wraps every call with a circuit breaker (5 consecutive failures trips a 30-minute cooldown) so a GMGN outage degrades gracefully instead of hammering a dead endpoint. Tokens rotate through GMGN fetches at ~20 tokens per 10 minutes, so full-universe coverage takes ~19h at the current ~2.3k-token universe (grows with it); the quality verdict is "unchecked" (not "failed") for any criterion GMGN hasn't sampled yet. Thresholds live in config v4 (`packages/core/src/scoring/config.ts`, `QualityConfig`). If Cloudflare blocks the scraper, expect `?` badges across the GMGN-sourced criteria and `gmgn-stats` warn-level logs — that's the expected degraded state, not an outage.
 
 **Whole-branch fix wave (2026-08-02) — field-mapping confidence:** the adapter's parser (`packages/core/src/adapters/gmgn.ts`) now tries multiple researched candidate field names per stat (see the file's capture-status comment), but fresh/bundled wallet counts specifically may live on a different GMGN endpoint entirely (`token_wallet_tags_stat`, not `token_stat`) — this is unverified because every GMGN endpoint 403'd during research (2026-08-02, see task-1-report.md). Those two criteria may legitimately stay unchecked (perpetual `?`) even after GMGN unblocks, until someone confirms the right endpoint against a live response.
+
+### M4 — post-dump entity screen
+
+The post-dump detector (`apps/workers/src/jobs/postDumpDetector.ts`) runs a pre-filtered cycle of up to 100 tokens every 10 minutes (config v5, `PostDumpConfig.detector`): candidates need a snapshot in the last 48h, current liquidity above the config floor, and a historical mcap that's at least reached half the ATH-mcap threshold — ordered oldest-checked-first (`postDumpTargets` in `packages/core/src/queries/postdump.ts`) so the whole eligible set cycles through, not just the newest listings. Each pass evaluates the pure `evaluatePostDump` (`packages/core/src/scoring/postdump.ts`) against 15 criteria and persists one row per token via `insertPostDumpCheck`.
+
+`athRef` — the reference ATH mcap used for the ATH and drawdown criteria — falls back in a fixed order: GMGN's own `athMcap` stat first (`source: 'gmgn'`), then the max mcap ever observed in this token's own snapshot history (`source: 'observed'`) if GMGN has no ATH data, else `null` (both `ath` and `drawdown` render unchecked). The token-detail checklist surfaces which source won so a "pass" backed by a thin observed-history ATH reads differently from one backed by GMGN's.
+
+Like the M3.5 quality criteria, the nine GMGN-sourced post-dump criteria (top10, dev, insiders, snipers, rug, phishing, bundler, fees, holders) render **unchecked, not failed,** whenever GMGN hasn't sampled that token yet or is in its outage cooldown — a `?` here is missing data, not a red flag.
+
+The higher-low and MA20/50 structure criteria are honest about their input: "closes" are hourly-bucketed price averages from the scanner's own snapshot history (`packages/core/src/scoring/priceStructure.ts`), not real OHLC candle closes from an exchange — a reasonable proxy at this snapshot cadence, but not exchange-grade technical analysis. Both need at least `minPricePoints` (12) hourly buckets before they'll evaluate; below that they stay unchecked rather than guessing off a short series.
 
 ## Quickstart
 
