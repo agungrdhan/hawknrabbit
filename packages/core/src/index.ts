@@ -54,6 +54,9 @@ export {
   type AccumSeriesPoint, type AccumInput, type AccumCondition, type AccumulationResult,
 } from './scoring/accumulation.js';
 export {
+  localMinima, movingAverage, maStructureShare,
+} from './scoring/priceStructure.js';
+export {
   computeScore, scanScore, structureScore, onchainScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
 } from './scoring/score.js';
@@ -77,6 +80,9 @@ export {
 export {
   tokenSeries, sparklines, type SeriesPoint, type TokenSeries,
 } from './queries/series.js';
+export {
+  postDumpSeries, type PostDumpSeriesData,
+} from './queries/postdump.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,

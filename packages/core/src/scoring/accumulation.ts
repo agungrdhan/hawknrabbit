@@ -1,4 +1,9 @@
 import type { AccumulationConfig } from './config.js';
+import { hasHigherLows, hasLowerLows } from './priceStructure.js';
+
+// Re-exported so existing import paths (index.ts, accumulation.test.ts) keep working
+// after the move to priceStructure.ts (M4 Task 2).
+export { hasHigherLows, hasLowerLows };
 
 // ---------------------------------------------------------------------------
 // Input / output contracts (design §2, plan Task 4)
@@ -82,33 +87,6 @@ export function isConsolidating(prices: number[], bandPct: number): boolean {
   if (min <= 0) return false;
   const widthPct = ((max - min) / min) * 100;
   return widthPct <= bandPct;
-}
-
-/** Local minima: interior points <= both neighbors, in series order. */
-function localMinima(prices: number[]): number[] {
-  const minima: number[] = [];
-  for (let i = 1; i < prices.length - 1; i++) {
-    if (prices[i]! <= prices[i - 1]! && prices[i]! <= prices[i + 1]!) minima.push(prices[i]!);
-  }
-  return minima;
-}
-
-/** True when the series' local minima form a strictly increasing sequence (needs >= 2 minima
- *  to judge a trend at all -- fewer is treated as "no structure", not a guess either way). */
-export function hasHigherLows(prices: number[]): boolean {
-  const minima = localMinima(prices);
-  if (minima.length < 2) return false;
-  for (let i = 1; i < minima.length; i++) if (minima[i]! <= minima[i - 1]!) return false;
-  return true;
-}
-
-/** True when the series' local minima form a strictly decreasing sequence. Used both to veto
- *  the price condition's "no aggressive lower-lows" clause and as a red-flag input. */
-export function hasLowerLows(prices: number[]): boolean {
-  const minima = localMinima(prices);
-  if (minima.length < 2) return false;
-  for (let i = 1; i < minima.length; i++) if (minima[i]! >= minima[i - 1]!) return false;
-  return true;
 }
 
 function mean(values: number[]): number {
