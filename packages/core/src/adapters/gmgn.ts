@@ -31,6 +31,11 @@ export interface GmgnTokenStats {
   holders: number | null;
   freshWallets: number | null;
   bundledWallets: number | null;
+  devPct: number | null; // 0-100
+  snipersPct: number | null; // 0-100
+  rugPct: number | null; // 0-100
+  totalFeesSol: number | null; // absolute SOL amount — never percent-scaled
+  athMcap: number | null; // absolute USD amount — never percent-scaled
   raw: unknown;
 }
 
@@ -51,6 +56,7 @@ export function parseTokenStats(body: unknown): Omit<GmgnTokenStats, 'raw'> {
   const empty = {
     topHoldersPct: null, bundlerPct: null, phishingPct: null, insidersPct: null,
     holders: null, freshWallets: null, bundledWallets: null,
+    devPct: null, snipersPct: null, rugPct: null, totalFeesSol: null, athMcap: null,
   };
   const data = (body as { data?: unknown } | null | undefined)?.data;
   if (!data || typeof data !== 'object') return empty;
@@ -73,6 +79,15 @@ export function parseTokenStats(body: unknown): Omit<GmgnTokenStats, 'raw'> {
     // confirm/deny without another code change.
     freshWallets: num(d.fresh_wallet_count ?? d.fresh_wallets),
     bundledWallets: num(d.bundled_wallet_count ?? d.bundler_wallets),
+    // Post-dump fields (M4). Candidate chains follow the same I4 pattern as above: raw
+    // `??` selection across researched candidate names, THEN coercion. totalFeesSol and
+    // athMcap are absolute values (SOL / USD respectively), never ratio-scaled -- num(),
+    // not pct(), even though they sit alongside percent fields here.
+    devPct: pct(d.dev_hold_rate ?? d.dev_percentage ?? d.creator_hold_rate),
+    snipersPct: pct(d.sniper_hold_rate ?? d.top_sniper_hold_rate ?? d.snipers_percentage),
+    rugPct: pct(d.rug_ratio ?? d.dev_rug_ratio),
+    totalFeesSol: num(d.total_fees_sol ?? d.fees_sol ?? d.creator_fee_sol),
+    athMcap: num(d.max_marketcap ?? d.ath_market_cap ?? d.max_market_cap),
   };
 }
 

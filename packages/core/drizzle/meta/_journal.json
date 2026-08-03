@@ -71,6 +71,13 @@
       "when": 1785671699372,
       "tag": "0009_purple_molten_man",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1785729168749,
+      "tag": "0010_outstanding_triton",
+      "breakpoints": true
     }
   ]
 }

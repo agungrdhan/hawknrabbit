@@ -18,6 +18,11 @@ describe('parseTokenStats', () => {
     expect(s.insidersPct).toBeCloseTo(6.7);
     expect(s.freshWallets).toBe(57);
     expect(s.bundledWallets).toBe(12);
+    expect(s.devPct).toBeCloseTo(0);          // 0 is a real value, not null
+    expect(s.snipersPct).toBeCloseTo(31);     // ratio ×100
+    expect(s.rugPct).toBeCloseTo(25);
+    expect(s.totalFeesSol).toBeCloseTo(87.5); // SOL amount — NOT percent-scaled
+    expect(s.athMcap).toBe(1250000);          // USD — NOT percent-scaled
   });
   it('malformed / empty / non-object bodies -> all-null, never throws', () => {
     for (const bad of [null, undefined, 'html', 42, {}, { data: null }, { data: 'x' }]) {
@@ -25,6 +30,7 @@ describe('parseTokenStats', () => {
       expect(s).toEqual({
         topHoldersPct: null, bundlerPct: null, phishingPct: null, insidersPct: null,
         holders: null, freshWallets: null, bundledWallets: null,
+        devPct: null, snipersPct: null, rugPct: null, totalFeesSol: null, athMcap: null,
       });
     }
   });

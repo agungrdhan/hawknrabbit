@@ -74,10 +74,16 @@ describe('walletStats repo + gmgnStatsTargets (requires Postgres + migrations)',
     await insertWalletStats(CA_NEW, {
       topHoldersPct: 12.5, bundlerPct: null, phishingPct: 3, insidersPct: 0,
       holders: 800, freshWallets: 120, bundledWallets: null,
+      devPct: 0, snipersPct: null, rugPct: 25, totalFeesSol: 87.5, athMcap: 1_250_000,
     });
     const [ws] = await getDb().select().from(walletStats).where(inArray(walletStats.tokenCa, [CA_NEW]));
     expect(ws!.topHoldersPct).toBe(12.5);
     expect(ws!.bundlerPct).toBeNull();
     expect(ws!.insidersPct).toBe(0); // 0 is a real value, distinct from null
+    expect(ws!.devPct).toBe(0); // 0 is a real value, distinct from null
+    expect(ws!.snipersPct).toBeNull();
+    expect(ws!.rugPct).toBe(25);
+    expect(ws!.totalFeesSol).toBe(87.5);
+    expect(ws!.athMcap).toBe(1_250_000);
   });
 });

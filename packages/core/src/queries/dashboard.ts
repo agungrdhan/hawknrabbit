@@ -43,9 +43,13 @@ const BASE = sql`
     ws1.ts AS "wsLatestTs", ws1.top_holders_pct AS "wsLatestTop10", ws1.bundler_pct AS "wsLatestBundler",
     ws1.phishing_pct AS "wsLatestPhishing", ws1.insiders_pct AS "wsLatestInsiders",
     ws1.holders AS "wsLatestHolders", ws1.fresh_wallets AS "wsLatestFresh", ws1.bundled_wallets AS "wsLatestBundled",
+    ws1.dev_pct AS "wsLatestDev", ws1.snipers_pct AS "wsLatestSnipers", ws1.rug_pct AS "wsLatestRug",
+    ws1.total_fees_sol AS "wsLatestFees", ws1.ath_mcap AS "wsLatestAth",
     ws2.ts AS "wsPrevTs", ws2.fresh_wallets AS "wsPrevFresh", ws2.bundled_wallets AS "wsPrevBundled",
     ws2.top_holders_pct AS "wsPrevTop10", ws2.bundler_pct AS "wsPrevBundlerP", ws2.phishing_pct AS "wsPrevPhishing",
     ws2.insiders_pct AS "wsPrevInsiders", ws2.holders AS "wsPrevHolders",
+    ws2.dev_pct AS "wsPrevDev", ws2.snipers_pct AS "wsPrevSnipers", ws2.rug_pct AS "wsPrevRug",
+    ws2.total_fees_sol AS "wsPrevFees", ws2.ath_mcap AS "wsPrevAth",
     be.v_buy AS "vBuy24hUsd", be.be_buys24h AS "beBuys24h"
   FROM tokens t
   LEFT JOIN LATERAL (
@@ -92,8 +96,10 @@ function mapRow(r: any): DashboardRow {
   const {
     wsLatestTs, wsLatestTop10, wsLatestBundler, wsLatestPhishing, wsLatestInsiders,
     wsLatestHolders, wsLatestFresh, wsLatestBundled,
+    wsLatestDev, wsLatestSnipers, wsLatestRug, wsLatestFees, wsLatestAth,
     wsPrevTs, wsPrevFresh, wsPrevBundled, wsPrevTop10, wsPrevBundlerP, wsPrevPhishing,
     wsPrevInsiders, wsPrevHolders,
+    wsPrevDev, wsPrevSnipers, wsPrevRug, wsPrevFees, wsPrevAth,
     ...rest
   } = r;
   return {
@@ -109,12 +115,16 @@ function mapRow(r: any): DashboardRow {
       topHoldersPct: wsLatestTop10, bundlerPct: wsLatestBundler,
       phishingPct: wsLatestPhishing, insidersPct: wsLatestInsiders,
       holders: wsLatestHolders, freshWallets: wsLatestFresh, bundledWallets: wsLatestBundled,
+      devPct: wsLatestDev, snipersPct: wsLatestSnipers, rugPct: wsLatestRug,
+      totalFeesSol: wsLatestFees, athMcap: wsLatestAth,
     },
     wsPrev: wsPrevTs == null ? null : {
       ts: new Date(wsPrevTs),
       topHoldersPct: wsPrevTop10, bundlerPct: wsPrevBundlerP,
       phishingPct: wsPrevPhishing, insidersPct: wsPrevInsiders,
       holders: wsPrevHolders, freshWallets: wsPrevFresh, bundledWallets: wsPrevBundled,
+      devPct: wsPrevDev, snipersPct: wsPrevSnipers, rugPct: wsPrevRug,
+      totalFeesSol: wsPrevFees, athMcap: wsPrevAth,
     },
   };
 }

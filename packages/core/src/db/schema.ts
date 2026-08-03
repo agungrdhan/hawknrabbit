@@ -175,4 +175,19 @@ export const walletStats = pgTable('wallet_stats', {
   holders: integer('holders'),
   freshWallets: integer('fresh_wallets'),
   bundledWallets: integer('bundled_wallets'),
+  devPct: doublePrecision('dev_pct'),
+  snipersPct: doublePrecision('snipers_pct'),
+  rugPct: doublePrecision('rug_pct'),
+  totalFeesSol: doublePrecision('total_fees_sol'),
+  athMcap: doublePrecision('ath_mcap'),
 }, (t) => ({ byTokenTs: index('wallet_stats_token_ts_idx').on(t.tokenCa, t.ts) }));
+
+export const postDumpChecks = pgTable('post_dump_checks', {
+  id: serial('id').primaryKey(),
+  tokenCa: text('token_ca').notNull(),
+  ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
+  status: text('status').notNull(), // 'pass' | 'fail' | 'unchecked'
+  criteria: jsonb('criteria').notNull(),
+  athRef: jsonb('ath_ref'), // { source: 'gmgn'|'observed', mcap: number } | null
+  windowH: integer('window_h').notNull(),
+}, (t) => ({ byTokenTs: index('post_dump_token_ts_idx').on(t.tokenCa, t.ts) }));
