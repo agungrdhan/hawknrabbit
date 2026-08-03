@@ -393,3 +393,51 @@ describe('quality laterals: same-ts tie-break (requires Postgres + migrations)',
     expect(row!.wsPrev!.freshWallets).toBe(100);
   });
 });
+
+describe('postDumpStatus lateral on tokenDetail (requires Postgres + migrations)', () => {
+  const CA = 'ITEST_PD_1';
+  const fresh = new Date(Date.now() - 3600_000);
+  const older = new Date(Date.now() - 2 * 3600_000);
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.execute(sql`DELETE FROM post_dump_checks WHERE token_ca = ${CA}`);
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await db.insert(tokens).values({ ca: CA });
+    // Older row with 'unchecked' status
+    await db.execute(sql`
+      INSERT INTO post_dump_checks (token_ca, ts, status, criteria, window_h)
+      VALUES (${CA}, ${older.toISOString()}::timestamptz, 'unchecked', ${JSON.stringify({})}::jsonb, 24)
+    `);
+    // Newer row with 'pass' status
+    await db.execute(sql`
+      INSERT INTO post_dump_checks (token_ca, ts, status, criteria, window_h)
+      VALUES (${CA}, ${fresh.toISOString()}::timestamptz, 'pass', ${JSON.stringify({})}::jsonb, 24)
+    `);
+  });
+  afterAll(async () => {
+    const db = getDb();
+    await db.execute(sql`DELETE FROM post_dump_checks WHERE token_ca = ${CA}`);
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await closeDb();
+  });
+
+  it('returns postDumpStatus from the latest post_dump_checks row by ts DESC, id DESC', async () => {
+    const row = await tokenDetail(CA);
+    expect(row).not.toBeNull();
+    expect(row!.postDumpStatus).toBe('pass');
+  });
+
+  it('token with no post_dump_checks rows returns null postDumpStatus', async () => {
+    const row = await tokenDetail('ITEST_PD_NO_ROWS');
+    expect(row).toBeNull(); // unknown token; verify with a token that has no post_dump_checks
+    const other = 'ITEST_PD_NO_ROWS_TOKEN';
+    const db = getDb();
+    await db.delete(tokens).where(eq(tokens.ca, other));
+    await db.insert(tokens).values({ ca: other });
+    const detail = await tokenDetail(other);
+    expect(detail).not.toBeNull();
+    expect(detail!.postDumpStatus).toBeNull();
+    await db.delete(tokens).where(eq(tokens.ca, other));
+  });
+});

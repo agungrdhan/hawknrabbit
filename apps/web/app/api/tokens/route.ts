@@ -42,7 +42,8 @@ export async function GET(req: Request) {
     return true;
   });
 
-  const view = q.get('view') === 'all' ? 'all' : 'quality'; // absent = quality (always-on default)
+  const rawView = q.get('view');
+  const view = rawView === 'all' ? 'all' : rawView === 'postdump' ? 'postdump' : 'earlystage'; // absent/'quality'/'earlystage' -> earlystage
   const qcfg = (await getActiveConfig()).quality ?? DEFAULT_QUALITY_CONFIG;
   const withQuality = filtered.map((r) => ({
     ...r,
@@ -55,7 +56,9 @@ export async function GET(req: Request) {
       vBuy24hUsd: r.vBuy24hUsd, buys24h: r.beBuys24h,
     }, qcfg),
   }));
-  const viewed = view === 'quality' ? withQuality.filter((r) => r.quality.verdict !== 'fail') : withQuality;
+  const viewed = view === 'earlystage' ? withQuality.filter((r) => r.quality.verdict !== 'fail')
+    : view === 'postdump' ? withQuality.filter((r) => r.postDumpStatus !== 'fail')
+    : withQuality;
 
   const sparkMap = await sparklines(viewed.map((r) => r.ca));
   const withSpark = viewed.map((r) => {

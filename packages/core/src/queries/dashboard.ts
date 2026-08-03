@@ -16,6 +16,7 @@ export interface DashboardRow {
   safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
+  postDumpStatus: string | null;
   wsLatest: GmgnStatsRow | null; wsPrev: GmgnStatsRow | null;
   birdeyeHolders: number | null; vBuy24hUsd: number | null; buys24h: number | null;
   beBuys24h: number | null;
@@ -38,6 +39,7 @@ const BASE = sql`
     sf.ts AS "safetyTs",
     tw.n AS "trackedWallets",
     ac.status AS "accumStatus",
+    pd.status AS "postDumpStatus",
     hs.holders AS "birdeyeHolders",
     sn.buys_24h AS "buys24h",
     ws1.ts AS "wsLatestTs", ws1.top_holders_pct AS "wsLatestTop10", ws1.bundler_pct AS "wsLatestBundler",
@@ -74,6 +76,9 @@ const BASE = sql`
   LEFT JOIN LATERAL (
     SELECT a.status FROM accumulation_checks a WHERE a.token_ca = t.ca ORDER BY a.ts DESC LIMIT 1
   ) ac ON true
+  LEFT JOIN LATERAL (
+    SELECT p.status FROM post_dump_checks p WHERE p.token_ca = t.ca ORDER BY p.ts DESC, p.id DESC LIMIT 1
+  ) pd ON true
   LEFT JOIN LATERAL (
     SELECT h.holders FROM holder_samples h WHERE h.token_ca = t.ca ORDER BY h.ts DESC LIMIT 1
   ) hs ON true

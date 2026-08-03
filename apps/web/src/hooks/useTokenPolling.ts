@@ -28,6 +28,7 @@ export interface ApiRow {
   safetyPassed: boolean | null; hardFail: boolean | null; failReasons: string[]; safetyTs: string | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
+  postDumpStatus: string | null;
   spark: number[] | null; sparkDir: 'up' | 'down' | 'flat' | null;
   quality: QualityResult | null;
 }
