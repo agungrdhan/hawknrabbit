@@ -1,7 +1,7 @@
 import {
   DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, GmgnAdapter, getEnv, pruneRawResponses,
   activeRefreshSet, enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
-  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG,
+  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG, DEFAULT_POSTDUMP_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
@@ -10,6 +10,7 @@ import { runHolderSampleOnce } from './jobs/holderSampler.js';
 import { runGmgnStatsOnce } from './jobs/gmgnStats.js';
 import { runScoringOnce } from './jobs/scorer.js';
 import { runAccumDetectionOnce } from './jobs/accumDetector.js';
+import { runPostDumpDetectionOnce } from './jobs/postDumpDetector.js';
 import { runAlertsOnce } from './jobs/alerter.js';
 
 export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
@@ -66,6 +67,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // requires a restart to pick up new circuit/interval values.
   const qualityGmgnCfg = (await getActiveConfig()).quality?.gmgn ?? DEFAULT_QUALITY_CONFIG.gmgn;
   const GMGN_STATS_INTERVAL_MS = qualityGmgnCfg.intervalMin * 60_000;
+
+  // ScoringConfig.postdump is optional (v1..v4 rows predate it) -- fall back to the v5
+  // defaults so the post-dump detector tier still works against an older active config.
+  // Read once at startup (same pattern as the accumulation sampler / gmgn config above).
+  const postdumpCfg = (await getActiveConfig()).postdump ?? DEFAULT_POSTDUMP_CONFIG;
+  const POSTDUMP_INTERVAL_MS = (postdumpCfg.detector.intervalMin ?? 10) * 60_000;
   const gmgn = new GmgnAdapter(undefined, undefined, {
     tripThreshold: qualityGmgnCfg.tripThreshold,
     cooldownMs: qualityGmgnCfg.cooldownMin * 60_000,
@@ -79,6 +86,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let nextGmgnStats: Date | null = null;
   let nextScoring: Date | null = null;
   let nextAccum: Date | null = null;
+  let nextPostDump: Date | null = null;
   let nextAlerts: Date | null = null;
   let nextPrune: Date | null = null;
 
@@ -125,6 +133,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const r = await runAccumDetectionOnce(accumCfg);
         console.log(new Date().toISOString(), 'accum-detector', r);
         nextAccum = computeNextRun(now, ACCUM_INTERVAL_MS, now);
+      }
+      if (dueNow(nextPostDump, now)) {
+        const pdCfg = (await getActiveConfig()).postdump ?? DEFAULT_POSTDUMP_CONFIG;
+        const r = await runPostDumpDetectionOnce(pdCfg);
+        console.log(new Date().toISOString(), 'post-dump', r);
+        nextPostDump = computeNextRun(now, POSTDUMP_INTERVAL_MS, now);
       }
       if (dueNow(nextAlerts, now)) {
         const cfg = await getActiveConfig();

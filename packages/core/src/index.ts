@@ -86,8 +86,11 @@ export {
   tokenSeries, sparklines, type SeriesPoint, type TokenSeries,
 } from './queries/series.js';
 export {
-  postDumpSeries, type PostDumpSeriesData,
+  postDumpSeries, postDumpTargets, type PostDumpSeriesData,
 } from './queries/postdump.js';
+export {
+  insertPostDumpCheck, latestPostDumpCheck,
+} from './repo/postDumpChecks.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,

@@ -1,6 +1,34 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 
+/**
+ * Post-dump-entity detector targets: active-universe tokens (latest snapshot <48h) whose
+ * latest snapshot liquidity clears `minLiquidityUsd` AND whose all-time-high mcap (full
+ * retention, not windowed) clears `minAthMcap * 0.5` -- a cheap pre-filter so the detector
+ * doesn't waste a full series-fetch + evaluatePostDump pass on tokens that could never have
+ * dumped from a big enough peak or have no market left to re-enter. Same rotation semantic
+ * as `accumulationTargets`: ordered least-recently-checked first (max(post_dump_checks.ts)
+ * ASC NULLS FIRST) so a capped per-cycle batch rotates through the whole target set over
+ * time; never-checked tokens sort first.
+ */
+export async function postDumpTargets(
+  cap: number,
+  minLiquidityUsd: number,
+  minAthMcap: number,
+): Promise<string[]> {
+  const n = Math.max(1, Math.min(500, Math.floor(cap)));
+  const rows = await getDb().execute(sql`
+    SELECT t.ca FROM tokens t
+    JOIN LATERAL (SELECT s.liquidity_usd FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1) sn ON true
+    WHERE EXISTS (SELECT 1 FROM token_snapshots sx WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours')
+      AND sn.liquidity_usd > ${minLiquidityUsd}
+      AND (SELECT max(s2.mcap) FROM token_snapshots s2 WHERE s2.token_ca = t.ca) > ${minAthMcap * 0.5}
+    ORDER BY (SELECT max(p.ts) FROM post_dump_checks p WHERE p.token_ca = t.ca) ASC NULLS FIRST
+    LIMIT ${n}
+  `);
+  return (rows as unknown as any[]).map((r) => r.ca as string);
+}
+
 export interface PostDumpSeriesData {
   hourlyPrices: number[];
   currentMcap: number | null;
