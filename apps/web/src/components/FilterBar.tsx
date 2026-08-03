@@ -5,6 +5,10 @@ const BAND_LABELS: Record<McapBand, string> = {
   any: 'Any mcap', lt100k: '< $100K', '100k-1m': '$100K–1M', '1m-10m': '$1M–10M', gt10m: '> $10M',
 };
 
+const TABS: { v: Filters['view']; label: string }[] = [
+  { v: 'earlystage', label: 'Early Stage' }, { v: 'postdump', label: 'Post-Dump' }, { v: 'all', label: 'All' },
+];
+
 export default function FilterBar(props: {
   filters: Filters; onChange: (f: Filters) => void; total: number; shown: number;
 }) {
@@ -12,13 +16,15 @@ export default function FilterBar(props: {
   const set = (patch: Partial<Filters>) => onChange({ ...f, ...patch });
   return (
     <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-400">
-      <label className="flex items-center gap-1">View
-        <select value={f.view} onChange={(e) => set({ view: e.target.value as Filters['view'] })}
-          className="bg-neutral-900 border border-neutral-700 rounded px-1">
-          <option value="quality">Quality</option>
-          <option value="all">All</option>
-        </select>
-      </label>
+      <div className="flex gap-1">
+        {TABS.map((t) => (
+          <button key={t.v} onClick={() => set({ view: t.v })}
+            className={`rounded border px-2 py-0.5 ${f.view === t.v
+              ? 'border-emerald-700 text-emerald-400' : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
       <label className="flex items-center gap-1">Safety
         <select value={f.safety} onChange={(e) => set({ safety: e.target.value as Filters['safety'] })}
           className="bg-neutral-900 border border-neutral-700 rounded px-1">
@@ -59,13 +65,15 @@ export default function FilterBar(props: {
         </select>
       </label>
       <span className="text-neutral-600">
-        {f.accumMin !== 'any' && f.view === 'quality'
+        {f.accumMin !== 'any' && f.view === 'earlystage'
           ? `showing ${props.shown} accum-flagged (quality-screened) · ${props.total} tracked · refreshes 20s`
           : f.accumMin !== 'any'
             ? `showing ${props.shown} accum-flagged · ${props.total} tracked · refreshes 20s`
-            : f.view === 'quality'
+            : f.view === 'earlystage'
               ? `showing ${props.shown} quality-screened · ${props.total} tracked · refreshes 20s`
-              : `showing ${props.shown} of top-200 window · ${props.total} tracked · refreshes 20s`}
+              : f.view === 'postdump'
+                ? `showing ${props.shown} post-dump candidates · ${props.total} tracked · refreshes 20s`
+                : `showing ${props.shown} of top-200 window · ${props.total} tracked · refreshes 20s`}
       </span>
     </div>
   );
