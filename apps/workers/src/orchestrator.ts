@@ -8,6 +8,7 @@ import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
 import { runHolderSampleOnce } from './jobs/holderSampler.js';
 import { runGmgnStatsOnce } from './jobs/gmgnStats.js';
+import { runAthBackfillOnce } from './jobs/athBackfill.js';
 import { runScoringOnce } from './jobs/scorer.js';
 import { runAccumDetectionOnce } from './jobs/accumDetector.js';
 import { runPostDumpDetectionOnce } from './jobs/postDumpDetector.js';
@@ -37,6 +38,7 @@ const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
 //   accumulation alerts. Adjust both together (see queries/accumulation.ts).
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
+const ATH_BACKFILL_INTERVAL_MS = 3_600_000; // 1h — once-ever per token, ~20 calls/hr free-tier budget
 // GMGN_STATS_INTERVAL_MS is config-driven (quality.gmgn.intervalMin) -- computed below
 // once the active config is loaded, same pattern as HOLDER_SAMPLE_INTERVAL_MS.
 
@@ -84,6 +86,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let nextWalletIngest: Date | null = null;
   let nextHolderSample: Date | null = null;
   let nextGmgnStats: Date | null = null;
+  let nextAthBackfill: Date | null = null;
   let nextScoring: Date | null = null;
   let nextAccum: Date | null = null;
   let nextPostDump: Date | null = null;
@@ -157,6 +160,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         });
         console.log(new Date().toISOString(), 'gmgn-stats', r);
         nextGmgnStats = computeNextRun(now, GMGN_STATS_INTERVAL_MS, now);
+      }
+      if (birdeye.enabled && dueNow(nextAthBackfill, now)) {
+        const pdCfg = (await getActiveConfig()).postdump ?? DEFAULT_POSTDUMP_CONFIG;
+        const r = await runAthBackfillOnce(birdeye, {
+          capPerCycle: 20, paceMs: 1_100, minLiquidityUsd: pdCfg.minLiquidityUsd,
+        });
+        console.log(new Date().toISOString(), 'ath-backfill', r);
+        nextAthBackfill = computeNextRun(now, ATH_BACKFILL_INTERVAL_MS, now);
       }
       if (dueNow(nextPrune, now)) {
         await pruneRawResponses();
