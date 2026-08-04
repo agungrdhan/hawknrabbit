@@ -51,7 +51,7 @@ function pct(v: unknown): number | null {
   return n * 100;
 }
 
-/** Pure: the seven wallet-intel stats from a GMGN token_stat body. Never throws. */
+/** Pure: the twelve wallet-intel stats from a GMGN token_stat body. Never throws. */
 export function parseTokenStats(body: unknown): Omit<GmgnTokenStats, 'raw'> {
   const empty = {
     topHoldersPct: null, bundlerPct: null, phishingPct: null, insidersPct: null,

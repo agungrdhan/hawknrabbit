@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { localMinima, hasHigherLows, hasLowerLows, movingAverage, maStructureShare } from './priceStructure.js';
+import {
+  localMinima, hasHigherLows, hasLowerLows, movingAverage, maStructureShare, risingLowsSharePct,
+} from './priceStructure.js';
 
 describe('moved verbatim (frozen semantics)', () => {
   it('localMinima: interior points <= both neighbors', () => {
@@ -9,6 +11,22 @@ describe('moved verbatim (frozen semantics)', () => {
     expect(hasHigherLows([5, 1, 4, 2, 5])).toBe(true);
     expect(hasHigherLows([5, 2, 4, 1, 5])).toBe(false);
     expect(hasLowerLows([5, 2, 4, 1, 5])).toBe(true);
+  });
+});
+
+describe('risingLowsSharePct (M4 whole-branch fix: "mostly higher lows" share)', () => {
+  it('minima [1,2,3] (both rising pairs) -> 100', () => {
+    expect(risingLowsSharePct([5, 1, 4, 2, 5, 3, 6])).toBe(100);
+  });
+  it('minima [3,1,2] (one rising pair of two) -> 50', () => {
+    expect(risingLowsSharePct([5, 3, 4, 1, 5, 2, 6])).toBe(50);
+  });
+  it('single or no minima -> null, never a guess', () => {
+    expect(risingLowsSharePct([1, 2, 3])).toBeNull();       // no interior minima
+    expect(risingLowsSharePct([3, 1, 4])).toBeNull();       // exactly one minimum
+  });
+  it('strictly-falling minima -> 0', () => {
+    expect(risingLowsSharePct([5, 2, 4, 1, 5])).toBe(0);
   });
 });
 

@@ -84,6 +84,11 @@ export interface PostDumpConfig {
   minHolders: number; rugPct: number; phishingPct: number; bundlerPct: number;
   minTotalFeesSol: number; minLiquidityUsd: number; minVolume2dUsd: number;
   maSharePct: number; maShortH: number; maLongH: number; windowH: number; minPricePoints: number;
+  // Share (%) of consecutive local-minima pairs that must rise for the higherLow criterion
+  // to read "met" -- replaces an earlier all-minima-strictly-rising check that passed 0/36
+  // live tokens (M4 whole-branch fix, user-ratified: price is dynamic, "mostly" rising is
+  // the honest bar).
+  higherLowSharePct: number;
   detector: { capPerCycle: number; intervalMin: number };
 }
 
@@ -173,6 +178,7 @@ export const DEFAULT_POSTDUMP_CONFIG: PostDumpConfig = {
   minHolders: 850, rugPct: 50, phishingPct: 25, bundlerPct: 25,
   minTotalFeesSol: 50, minLiquidityUsd: 20_000, minVolume2dUsd: 70_000,
   maSharePct: 80, maShortH: 20, maLongH: 50, windowH: 48, minPricePoints: 12,
+  higherLowSharePct: 60,
   detector: { capPerCycle: 100, intervalMin: 10 },
 };
 

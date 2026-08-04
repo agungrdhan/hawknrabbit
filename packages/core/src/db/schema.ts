@@ -23,6 +23,11 @@ export const tokens = pgTable('tokens', {
   // rotation keys on attempts so blocked/missing tokens can't clog the capped head
   // (same lesson as lastRefreshAt).
   lastGmgnAttemptAt: timestamp('last_gmgn_attempt_at', { withTimezone: true }),
+  // Monotonic high-water mcap (migration 0011), maintained by insertSnapshot on every
+  // non-null-mcap snapshot. Survives snapshot pruning -- raw max(token_snapshots.mcap)
+  // decays as rows fall out of the 14d retention window, so this is the only durable
+  // "true" all-time-high once a token's early peak ages past 14 days.
+  athMcapObserved: doublePrecision('ath_mcap_observed'),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {

@@ -73,7 +73,8 @@ export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
 export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
 export {
-  dashboardRows, accumDashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
+  dashboardRows, accumDashboardRows, postDumpDashboardRows, tokenDetail, scoringInput, countTokens,
+  activeRefreshSet, filterUnknownCas,
   enrichmentTargets, holderSamplerTargets, gmgnStatsTargets,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';

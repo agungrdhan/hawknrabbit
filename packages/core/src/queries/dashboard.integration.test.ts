@@ -1,9 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks, walletStats } from '../db/schema.js';
+import {
+  tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks, walletStats,
+  postDumpChecks,
+} from '../db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
-import { dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet, accumDashboardRows } from './dashboard.js';
+import {
+  dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet, accumDashboardRows, postDumpDashboardRows,
+} from './dashboard.js';
 import { markRefreshAttempts } from '../repo/snapshots.js';
 import { insertScore } from '../repo/scores.js';
 import { seedConfig } from '../db/seed.js';
@@ -306,6 +311,65 @@ describe('accumDashboardRows (requires Postgres + migrations)', () => {
     const iAcc = watchRows.findIndex((r) => r.ca === CA_ACC);
     const iWatch = watchRows.findIndex((r) => r.ca === CA_WATCH);
     expect(iAcc).toBeLessThan(iWatch); // rank DESC before conviction DESC
+  });
+});
+
+describe('postDumpDashboardRows (requires Postgres + migrations)', () => {
+  // I2: the Post-Dump tab is an uncapped candidate list (pass+unchecked), same rationale
+  // as accumDashboardRows -- post-dump candidates are by definition low-conviction and
+  // would otherwise be hidden by the top-200-by-conviction window.
+  const CA_PASS = 'ITEST_PD_ROWS_PASS';
+  const CA_UNCHECKED = 'ITEST_PD_ROWS_UNCHECKED';
+  const CA_FAIL = 'ITEST_PD_ROWS_FAIL';
+  const CA_NO_CHECK = 'ITEST_PD_ROWS_NO_CHECK';
+  const ALL = [CA_PASS, CA_UNCHECKED, CA_FAIL, CA_NO_CHECK];
+  const fresh = new Date(Date.now() - 3600_000);
+
+  async function cleanup(): Promise<void> {
+    const db = getDb();
+    await db.delete(postDumpChecks).where(inArray(postDumpChecks.tokenCa, ALL));
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+  }
+
+  beforeAll(async () => {
+    await cleanup();
+    const db = getDb();
+    await db.insert(tokens).values(ALL.map((ca) => ({ ca })));
+    // all four active (fresh snapshot); none have scores -> outside any top-200 window
+    await db.insert(tokenSnapshots).values(ALL.map((tokenCa) => ({ tokenCa, ts: fresh, mcap: 500_000, source: 'dexscreener' })));
+    // CA_NO_CHECK deliberately has no post_dump_checks row at all.
+    await db.insert(postDumpChecks).values([
+      { tokenCa: CA_PASS, ts: fresh, status: 'pass', criteria: {}, windowH: 48 },
+      { tokenCa: CA_UNCHECKED, ts: fresh, status: 'unchecked', criteria: {}, windowH: 48 },
+      { tokenCa: CA_FAIL, ts: fresh, status: 'fail', criteria: {}, windowH: 48 },
+    ]);
+  });
+
+  afterAll(async () => {
+    await cleanup();
+    await closeDb();
+  });
+
+  it('includes pass and unchecked candidates', async () => {
+    const cas = (await postDumpDashboardRows()).map((r) => r.ca);
+    expect(cas).toContain(CA_PASS);
+    expect(cas).toContain(CA_UNCHECKED);
+  });
+
+  it('excludes fail and never-checked tokens', async () => {
+    const cas = (await postDumpDashboardRows()).map((r) => r.ca);
+    expect(cas).not.toContain(CA_FAIL);
+    expect(cas).not.toContain(CA_NO_CHECK);
+  });
+
+  it('pass sorts before unchecked', async () => {
+    const rows = await postDumpDashboardRows();
+    const iPass = rows.findIndex((r) => r.ca === CA_PASS);
+    const iUnchecked = rows.findIndex((r) => r.ca === CA_UNCHECKED);
+    expect(iPass).toBeGreaterThanOrEqual(0);
+    expect(iUnchecked).toBeGreaterThanOrEqual(0);
+    expect(iPass).toBeLessThan(iUnchecked);
   });
 });
 

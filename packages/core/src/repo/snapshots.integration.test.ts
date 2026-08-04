@@ -4,11 +4,12 @@ import {
   tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, alerts,
   holderSamples, accumulationChecks,
 } from '../db/schema.js';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, and } from 'drizzle-orm';
 import { upsertToken, insertSnapshot, insertSafety, pruneOldRows } from './snapshots.js';
 import { insertHolderSample, insertAccumulationCheck, latestHolderSampleAges } from './accumulation.js';
 import { evaluateGates, DEFAULT_GATE_CONFIG } from '../scoring/gates.js';
 import type { AccumulationResult, AccumCondition } from '../scoring/accumulation.js';
+import { postDumpSeries } from '../queries/postdump.js';
 
 const ca = 'INTEG_CA_1';
 const ca2 = 'INTEG_CA_2';
@@ -210,5 +211,34 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
     expect(rows[0]?.conditions).toEqual(result.conditions);
     expect(rows[0]?.redFlags).toEqual(['thin_liquidity']);
     expect(rows[0]?.windowH).toBe(24);
+  });
+
+  // I3: requires migration 0011 (tokens.ath_mcap_observed) applied to the target DB.
+  describe('ath_mcap_observed high-water mark (requires migration 0011)', () => {
+    const CA_ATH = 'INTEG_CA_ATH_HIGHWATER';
+
+    afterAll(async () => {
+      const db = getDb();
+      await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, CA_ATH));
+      await db.delete(tokens).where(eq(tokens.ca, CA_ATH));
+    });
+
+    it('insertSnapshot(mcap=2M) then insertSnapshot(mcap=1M): high-water stays 2M and survives the 2M row being deleted (pruning simulation)', async () => {
+      await insertSnapshot({ ca: CA_ATH, priceUsd: 1, mcap: 2_000_000, liquidityUsd: 1, volume24h: 1, fetchedAt: new Date(Date.now() - 2 * 3600_000) }, 'dexscreener');
+      await insertSnapshot({ ca: CA_ATH, priceUsd: 1, mcap: 1_000_000, liquidityUsd: 1, volume24h: 1, fetchedAt: new Date(Date.now() - 3600_000) }, 'dexscreener');
+
+      const [row] = await getDb().select().from(tokens).where(eq(tokens.ca, CA_ATH));
+      expect((row as unknown as { athMcapObserved: number | null })?.athMcapObserved).toBe(2_000_000);
+
+      // Simulate the 14d retention sweep pruning the peak snapshot row: the raw
+      // max(token_snapshots.mcap) scan would now decay to 1M, but the high-water
+      // column must keep remembering 2M.
+      await getDb().delete(tokenSnapshots).where(
+        and(eq(tokenSnapshots.tokenCa, CA_ATH), eq(tokenSnapshots.mcap, 2_000_000)),
+      );
+
+      const series = await postDumpSeries(CA_ATH, 48);
+      expect(series.observedAthMcap).toBe(2_000_000);
+    });
   });
 });

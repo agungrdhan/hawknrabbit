@@ -18,7 +18,7 @@ export default function FilterBar(props: {
     <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-400">
       <div className="flex gap-1">
         {TABS.map((t) => (
-          <button key={t.v} onClick={() => set({ view: t.v })}
+          <button key={t.v} onClick={() => { if (t.v !== f.view) set({ view: t.v }); }}
             className={`rounded border px-2 py-0.5 ${f.view === t.v
               ? 'border-emerald-700 text-emerald-400' : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'}`}>
             {t.label}

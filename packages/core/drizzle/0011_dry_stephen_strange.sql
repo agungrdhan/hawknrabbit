@@ -1,0 +1,1 @@
+ALTER TABLE "tokens" ADD COLUMN "ath_mcap_observed" double precision;

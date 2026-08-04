@@ -6,7 +6,7 @@ const LABELS: Record<string, string> = {
   dev: 'Dev holding = 0%', insiders: 'Insiders = 0%', snipers: 'Snipers < 45%', holders: 'Holders > 850',
   rug: 'Dev rug history < 50%', phishing: 'Phishing < 25%', bundler: 'Bundler < 25%',
   fees: 'Total fees > 50 SOL', liquidity: 'Liquidity > $20K', volume2d: 'Volume 2d > $70K',
-  higherLow: 'Higher low (48h)', maStructure: '≥80% of closes above MA20/50',
+  higherLow: 'Mostly higher lows (recent window)', maStructure: '≥80% of closes above MA20/50',
 };
 
 interface PostDumpCriterion { status: 'met' | 'violated' | 'unchecked'; detail: string }
@@ -77,6 +77,10 @@ export default function PostDumpChecklist({ check }: { check: PostDumpCheckRow |
         GMGN-sourced criteria (top10/dev/insiders/snipers/rug/phishing/bundler/fees/holders) render unchecked, not
         failed, when GMGN is unavailable. Higher-low/MA structure run over hourly price buckets from this
         token&apos;s own history, window {check.windowH}h.
+      </p>
+      <p className="text-[10px] text-neutral-600">
+        &quot;observed&quot; ATH is a monotonic high-water mark that may still understate a token&apos;s true
+        peak for tokens tracked less than ~14 days.
       </p>
     </div>
   );

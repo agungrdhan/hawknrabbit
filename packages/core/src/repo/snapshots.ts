@@ -43,6 +43,15 @@ export async function insertSnapshot(m: TokenMetrics, source: string): Promise<v
     sells24h: m.sells24h ?? null,
     source,
   });
+  // Monotonic high-water mcap (migration 0011) -- maintained here, on every non-null-mcap
+  // snapshot, so it survives the 14d snapshot-retention sweep. Raw max(token_snapshots.mcap)
+  // decays as old rows age out; this column never goes down.
+  if (m.mcap != null) {
+    await getDb().execute(sql`
+      UPDATE tokens SET ath_mcap_observed = GREATEST(COALESCE(ath_mcap_observed, 0), ${m.mcap})
+      WHERE ca = ${m.ca}
+    `);
+  }
 }
 
 export async function insertSafety(ca: string, gate: GateResult, ts: Date): Promise<void> {

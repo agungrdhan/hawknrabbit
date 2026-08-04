@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
-import { dashboardRows, accumDashboardRows, countTokens, sparklines, evaluateQuality, getActiveConfig, DEFAULT_QUALITY_CONFIG } from '@scanner/core';
+import {
+  dashboardRows, accumDashboardRows, postDumpDashboardRows, countTokens, sparklines,
+  evaluateQuality, getActiveConfig, DEFAULT_QUALITY_CONFIG,
+} from '@scanner/core';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,9 +12,16 @@ export async function GET(req: Request) {
   const q = url.searchParams;
   const limit = q.get('limit') ? Number(q.get('limit')) : 200;
   const accum = q.get('accum'); // 'watch' | 'accumulation' | 'high_confidence' | null
+  const isAccumMode = accum === 'watch' || accum === 'accumulation' || accum === 'high_confidence';
+  const rawView = q.get('view');
+  const view = rawView === 'all' ? 'all' : rawView === 'postdump' ? 'postdump' : 'earlystage'; // absent/'quality'/'earlystage' -> earlystage
+  // I2: the Post-Dump tab is its own uncapped candidate list (like accum mode), not a
+  // filter over the top-200-by-conviction window -- post-dump candidates are by
+  // definition low-conviction and would otherwise be invisible. Accum mode still wins
+  // over view=postdump if both are set (accum's row source is the more specific ask).
   const [rows, total] = await Promise.all([
-    accum === 'watch' || accum === 'accumulation' || accum === 'high_confidence'
-      ? accumDashboardRows(accum)
+    isAccumMode ? accumDashboardRows(accum as 'watch' | 'accumulation' | 'high_confidence')
+      : view === 'postdump' ? postDumpDashboardRows()
       : dashboardRows(Number.isFinite(limit) ? limit : 200),
     countTokens(),
   ]);
@@ -42,8 +52,6 @@ export async function GET(req: Request) {
     return true;
   });
 
-  const rawView = q.get('view');
-  const view = rawView === 'all' ? 'all' : rawView === 'postdump' ? 'postdump' : 'earlystage'; // absent/'quality'/'earlystage' -> earlystage
   const qcfg = (await getActiveConfig()).quality ?? DEFAULT_QUALITY_CONFIG;
   const withQuality = filtered.map((r) => ({
     ...r,
@@ -56,8 +64,12 @@ export async function GET(req: Request) {
       vBuy24hUsd: r.vBuy24hUsd, buys24h: r.beBuys24h,
     }, qcfg),
   }));
+  // I2: the postdump filter is now an allowlist (pass|unchecked), not a fail-exclusion --
+  // redundant against `postDumpDashboardRows`'s own WHERE clause when the row source is
+  // that query, but still meaningful when rows came from `accumDashboardRows` (accum mode
+  // takes priority over view=postdump for row source; this filter still applies on top).
   const viewed = view === 'earlystage' ? withQuality.filter((r) => r.quality.verdict !== 'fail')
-    : view === 'postdump' ? withQuality.filter((r) => r.postDumpStatus !== 'fail')
+    : view === 'postdump' ? withQuality.filter((r) => r.postDumpStatus === 'pass' || r.postDumpStatus === 'unchecked')
     : withQuality;
 
   const sparkMap = await sparklines(viewed.map((r) => r.ca));

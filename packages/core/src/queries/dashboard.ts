@@ -174,6 +174,28 @@ export async function accumDashboardRows(
   return (rows as unknown as any[]).map(mapRow);
 }
 
+/**
+ * Post-dump-mode dashboard: EVERY active-universe token whose latest post-dump status is
+ * 'pass' or 'unchecked' — deliberately NOT capped to the top-200-by-conviction window.
+ * Post-dump candidates are by definition low-conviction (deep drawdown, thin recent
+ * history) so the top-200 window would hide them entirely — same rationale as
+ * `accumDashboardRows`. 'fail' rows are excluded outright (nothing useful to show); 'pass'
+ * sorts before 'unchecked' so confirmed candidates lead, ties broken by conviction.
+ */
+export async function postDumpDashboardRows(): Promise<DashboardRow[]> {
+  const rows = await getDb().execute(
+    sql`${BASE}
+      WHERE (t.watchlist = true
+         OR EXISTS (SELECT 1 FROM token_snapshots sx
+                    WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours'))
+        AND pd.status IN ('pass', 'unchecked')
+      ORDER BY CASE pd.status WHEN 'pass' THEN 1 ELSE 0 END DESC,
+        sc.conviction DESC NULLS LAST
+      LIMIT 500`,
+  );
+  return (rows as unknown as any[]).map(mapRow);
+}
+
 export async function countTokens(): Promise<number> {
   const rows = await getDb().execute(sql`SELECT count(*)::int AS n FROM tokens`);
   return ((rows as unknown as any[])[0]?.n as number) ?? 0;

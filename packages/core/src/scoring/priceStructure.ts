@@ -31,6 +31,21 @@ export function hasLowerLows(prices: number[]): boolean {
   return true;
 }
 
+/** % of consecutive local-minima pairs that rise (minima[i] > minima[i-1]) -- a "mostly
+ *  forming higher lows" share rather than `hasHigherLows`'s all-or-nothing strict check.
+ *  Price is dynamic; a single dip in an otherwise-rising minima sequence shouldn't veto
+ *  the whole structure the way `hasHigherLows` does (M4 whole-branch fix, user-ratified:
+ *  the strict check passed 0/36 live tokens). Needs >= 2 minima to judge a trend at all --
+ *  fewer -> null, not a guess either way (mirrors `maStructureShare`'s null-on-insufficient
+ *  convention). Not rounded -- callers format for display. */
+export function risingLowsSharePct(prices: number[]): number | null {
+  const minima = localMinima(prices);
+  if (minima.length < 2) return null;
+  let rising = 0;
+  for (let i = 1; i < minima.length; i++) if (minima[i]! > minima[i - 1]!) rising++;
+  return (rising / (minima.length - 1)) * 100;
+}
+
 /** Rolling mean; index i is null until `window` points are available (i >= window - 1). */
 export function movingAverage(values: number[], window: number): (number | null)[] {
   const out: (number | null)[] = new Array(values.length).fill(null);

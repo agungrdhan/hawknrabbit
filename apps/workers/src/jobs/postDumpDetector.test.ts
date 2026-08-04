@@ -51,11 +51,14 @@ describe('runPostDumpDetectionOnce', () => {
   });
 
   it('checks both targets with the real evaluator; one passes, one throws', async () => {
-    const { postDumpTargets, insertPostDumpCheck } = await import('@scanner/core');
+    const { postDumpTargets, postDumpSeries, insertPostDumpCheck } = await import('@scanner/core');
 
     const res = await runPostDumpDetectionOnce(cfg);
 
     expect(postDumpTargets).toHaveBeenCalledWith(cfg.detector.capPerCycle, cfg.minLiquidityUsd, cfg.minAthMcap);
+    // Promoted minor: the series fetch window is maLongH + windowH (long MA needs history
+    // beyond the criteria window itself) -- pin the exact call shape.
+    expect(postDumpSeries).toHaveBeenCalledWith(CA_PASS, cfg.maLongH + cfg.windowH);
     expect(res).toEqual({ checked: 1, passed: 1, errors: 1 });
 
     expect(insertPostDumpCheck).toHaveBeenCalledTimes(1);
@@ -63,5 +66,15 @@ describe('runPostDumpDetectionOnce', () => {
     expect(caArg).toBe(CA_PASS);
     expect(resultArg.verdict).toBe('pass');
     expect(windowHArg).toBe(cfg.windowH);
+  });
+
+  it('a targets-query failure does not throw out of the tick -- returns errors:1, checked:0', async () => {
+    const { postDumpTargets, insertPostDumpCheck } = await import('@scanner/core');
+    vi.mocked(postDumpTargets).mockImplementationOnce(async () => { throw new Error('targets query failed'); });
+
+    const res = await runPostDumpDetectionOnce(cfg);
+
+    expect(res).toEqual({ checked: 0, passed: 0, errors: 1 });
+    expect(insertPostDumpCheck).not.toHaveBeenCalled();
   });
 });

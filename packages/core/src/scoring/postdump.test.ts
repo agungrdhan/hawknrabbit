@@ -98,7 +98,36 @@ describe('price structure delegates to priceStructure helpers', () => {
   it('rising 98h series -> both met (share 100 >= 80)', () => {
     const rising = Array.from({ length: 98 }, (_, i) => 1 + i * 0.01 + (i % 7 === 3 ? -0.02 : 0)); // rising with dips = higher lows
     const r = evaluatePostDump(mkInput({ series: { hourlyPrices: rising } }), cfg);
+    expect(r.criteria.higherLow.status).toBe('met');
     expect(r.criteria.maStructure.status).toBe('met');
+  });
+});
+
+// C1 (user-ratified, whole-branch fix): higherLow is now a "mostly rising lows" SHARE
+// threshold (default 60%), not an all-minima-strictly-rising veto -- the strict check
+// passed 0/36 live tokens. `hasHigherLows`/`hasLowerLows` themselves are untouched (the
+// accumulation detector's suite is the guard that they didn't change).
+describe('higherLow: rising-lows SHARE threshold (>= inclusive), not a strict veto', () => {
+  // Peaks all at 10 (never counted as minima); valleys form the minima sequence.
+  // Trailing strictly-decreasing runs pad length to minPricePoints without adding
+  // spurious minima (a flat/rising pad would create false <= 'minima' at the plateau).
+  it('minima [1,2,1.5,2.5,2,3] -> share exactly 60% -> met (>= is inclusive)', () => {
+    const prices = [10, 1, 10, 2, 10, 1.5, 10, 2.5, 10, 2, 10, 3, 10];
+    const r = evaluatePostDump(mkInput({ series: { hourlyPrices: prices } }), cfg);
+    expect(r.criteria.higherLow.status).toBe('met');
+    expect(r.criteria.higherLow.detail).toMatch(/60%/);
+  });
+  it('minima [3,1,2] -> share 50% -> violated', () => {
+    const prices = [10, 3, 10, 1, 10, 2, 10, 9, 8, 7, 6, 5];
+    const r = evaluatePostDump(mkInput({ series: { hourlyPrices: prices } }), cfg);
+    expect(r.criteria.higherLow.status).toBe('violated');
+    expect(r.criteria.higherLow.detail).toMatch(/50%/);
+  });
+  it('strictly increasing series (< 2 minima) -> unchecked, not a guess', () => {
+    const prices = Array.from({ length: 12 }, (_, i) => i + 1);
+    const r = evaluatePostDump(mkInput({ series: { hourlyPrices: prices } }), cfg);
+    expect(r.criteria.higherLow.status).toBe('unchecked');
+    expect(r.criteria.higherLow.detail).toMatch(/too few lows to judge/);
   });
 });
 

@@ -18,7 +18,16 @@ export async function runPostDumpDetectionOnce(
   let passed = 0;
   let errors = 0;
 
-  const targets = await postDumpTargets(cfg.detector.capPerCycle, cfg.minLiquidityUsd, cfg.minAthMcap);
+  // Promoted minor (whole-branch fix wave): a targets-query abort must not take down the
+  // whole tick -- alerts and other tiers run after this one, so let it degrade to a no-op
+  // cycle instead of throwing out of the tick.
+  let targets: string[];
+  try {
+    targets = await postDumpTargets(cfg.detector.capPerCycle, cfg.minLiquidityUsd, cfg.minAthMcap);
+  } catch (e) {
+    console.error('post-dump targets query failed:', (e as Error).message);
+    return { checked: 0, passed: 0, errors: 1 };
+  }
 
   for (const ca of targets) {
     try {

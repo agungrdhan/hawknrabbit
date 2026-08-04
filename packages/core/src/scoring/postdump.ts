@@ -1,7 +1,7 @@
 import type { GmgnStatsRow } from '../repo/walletStats.js';
 import type { PostDumpConfig } from './config.js';
 import type { PostDumpSeriesData } from '../queries/postdump.js';
-import { hasHigherLows, maStructureShare } from './priceStructure.js';
+import { risingLowsSharePct, maStructureShare } from './priceStructure.js';
 
 export type PostDumpKey = 'ath' | 'drawdown' | 'top10' | 'dev' | 'insiders' | 'snipers' | 'holders'
   | 'rug' | 'phishing' | 'bundler' | 'fees' | 'liquidity' | 'volume2d' | 'higherLow' | 'maStructure';
@@ -111,14 +111,33 @@ export function evaluatePostDump(input: PostDumpInput, cfg: PostDumpConfig): Pos
       : { status: 'violated' as const, detail: `volume2d ${sum.toLocaleString()} ≤ ${cfg.minVolume2dUsd.toLocaleString()}` };
   })();
 
+  // I4: hourly buckets omit gap hours (no snapshot that hour), so the last `windowH`
+  // PRICE SAMPLES don't necessarily span `windowH` wall-clock HOURS -- taking the same
+  // trailing slice of `bucketIndices` (parallel array, hour-index per sample) gives the
+  // real span. `bucketIndices` defaults to [] for callers/fixtures that predate this field
+  // (e.g. hand-built test series), which degrades `windowSpanH` to null rather than throwing.
+  const windowN = Math.min(cfg.windowH, s.hourlyPrices.length);
+  const windowPrices = s.hourlyPrices.slice(-windowN);
+  const windowIdx = (s.bucketIndices ?? []).slice(-windowN);
+  const windowSpanH = windowIdx.length >= 2 ? windowIdx[windowIdx.length - 1]! - windowIdx[0]! : null;
+  const spanTxt = (n: number) => windowSpanH == null ? `${n} samples` : `${n} samples (~${windowSpanH}h)`;
+
   const higherLow = (() => {
     if (s.hourlyPrices.length < cfg.minPricePoints) {
       return { status: 'unchecked' as const, detail: `higherLow: only ${s.hourlyPrices.length} price points < ${cfg.minPricePoints}` };
     }
-    const windowPrices = s.hourlyPrices.slice(-Math.min(cfg.windowH, s.hourlyPrices.length));
-    return hasHigherLows(windowPrices)
-      ? { status: 'met' as const, detail: `higherLow: rising local minima over last ${windowPrices.length}h` }
-      : { status: 'violated' as const, detail: `higherLow: no rising local-minima structure over last ${windowPrices.length}h` };
+    // M4 whole-branch fix (user-ratified): "mostly forming higher lows" -- price is
+    // dynamic, so an all-minima-strictly-rising check is too strict (it passed 0/36 live
+    // tokens). `risingLowsSharePct` measures the SHARE of consecutive minima pairs that
+    // rise; `hasHigherLows` itself is untouched (the accumulation detector still uses it).
+    const share = risingLowsSharePct(windowPrices);
+    if (share == null) {
+      return { status: 'unchecked' as const, detail: `higherLow: too few lows to judge over last ${spanTxt(windowPrices.length)}` };
+    }
+    const shareFmt = fmtPct(share);
+    return share >= cfg.higherLowSharePct
+      ? { status: 'met' as const, detail: `rising lows ${shareFmt}% ≥ ${cfg.higherLowSharePct}% (mostly higher lows) over last ${spanTxt(windowPrices.length)}` }
+      : { status: 'violated' as const, detail: `rising lows ${shareFmt}% < ${cfg.higherLowSharePct}% over last ${spanTxt(windowPrices.length)}` };
   })();
 
   const maStructure = (() => {
@@ -129,8 +148,8 @@ export function evaluatePostDump(input: PostDumpInput, cfg: PostDumpConfig): Pos
     if (share == null) return { status: 'unchecked' as const, detail: 'maStructure: not enough evaluable closes' };
     const shareFmt = fmtPct(share);
     return share >= cfg.maSharePct
-      ? { status: 'met' as const, detail: `maStructure ${shareFmt}% ≥ ${cfg.maSharePct}%` }
-      : { status: 'violated' as const, detail: `maStructure ${shareFmt}% < ${cfg.maSharePct}%` };
+      ? { status: 'met' as const, detail: `maStructure ${shareFmt}% ≥ ${cfg.maSharePct}% over last ${spanTxt(windowPrices.length)}` }
+      : { status: 'violated' as const, detail: `maStructure ${shareFmt}% < ${cfg.maSharePct}% over last ${spanTxt(windowPrices.length)}` };
   })();
 
   const criteria: PostDumpResult['criteria'] = {
