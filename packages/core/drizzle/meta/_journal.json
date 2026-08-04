@@ -85,6 +85,13 @@
       "when": 1785808387204,
       "tag": "0011_dry_stephen_strange",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1785831242391,
+      "tag": "0012_supreme_deathstrike",
+      "breakpoints": true
     }
   ]
 }

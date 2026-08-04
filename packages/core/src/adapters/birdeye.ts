@@ -1,6 +1,7 @@
 import { ok, err, type Result } from '../types/domain.js';
 
 const TOKEN_OVERVIEW_URL = 'https://public-api.birdeye.so/defi/token_overview';
+const HISTORY_PRICE_URL = 'https://public-api.birdeye.so/defi/history_price';
 
 export interface BirdeyeTokenOverviewResult {
   holders: number | null;
@@ -13,6 +14,18 @@ export function parseTokenOverview(body: unknown): { holders: number | null } {
   if (!data || typeof data !== 'object') return { holders: null };
   const holder = data.holder;
   return { holders: typeof holder === 'number' && Number.isFinite(holder) ? holder : null };
+}
+
+/** Pure: lifetime max daily price from a Birdeye history_price response. Never throws. */
+export function parsePriceHistory(body: unknown): { maxPrice: number | null } {
+  const items = (body as { data?: { items?: unknown } } | null | undefined)?.data?.items;
+  if (!Array.isArray(items)) return { maxPrice: null };
+  let max: number | null = null;
+  for (const it of items) {
+    const v = (it as { value?: unknown } | null | undefined)?.value;
+    if (typeof v === 'number' && Number.isFinite(v) && (max == null || v > max)) max = v;
+  }
+  return { maxPrice: max };
 }
 
 export class BirdeyeAdapter {
@@ -37,6 +50,22 @@ export class BirdeyeAdapter {
       const body = await res.json();
       const { holders } = parseTokenOverview(body);
       return ok({ holders, raw: body }, new Date());
+    } catch (e) {
+      return err(`birdeye fetch failed: ${(e as Error).message}`);
+    }
+  }
+
+  async fetchPriceHistory(ca: string, fromUnixSec: number): Promise<Result<{ maxPrice: number | null; raw: unknown }>> {
+    if (!this.enabled) return err('birdeye disabled: no api key');
+    try {
+      const to = Math.floor(Date.now() / 1000);
+      const url = `${HISTORY_PRICE_URL}?address=${ca}&address_type=token&type=1D&time_from=${Math.max(0, Math.floor(fromUnixSec))}&time_to=${to}`;
+      const res = await globalThis.fetch(url, {
+        headers: { 'X-API-KEY': this.apiKey!, 'x-chain': 'solana', accept: 'application/json' },
+      });
+      if (!res.ok) return err(`birdeye HTTP ${res.status}`);
+      const body = await res.json();
+      return ok({ ...parsePriceHistory(body), raw: body }, new Date());
     } catch (e) {
       return err(`birdeye fetch failed: ${(e as Error).message}`);
     }

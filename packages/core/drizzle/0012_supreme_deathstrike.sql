@@ -1,0 +1,1 @@
+ALTER TABLE "tokens" ADD COLUMN "ath_backfilled_at" timestamp with time zone;

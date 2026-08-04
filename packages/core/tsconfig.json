@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "outDir": "dist" },
-  "include": ["src", "drizzle.config.ts"]
+  "include": ["src", "src/**/*.json", "drizzle.config.ts"]
 }

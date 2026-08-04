@@ -28,6 +28,10 @@ export const tokens = pgTable('tokens', {
   // decays as rows fall out of the 14d retention window, so this is the only durable
   // "true" all-time-high once a token's early peak ages past 14 days.
   athMcapObserved: doublePrecision('ath_mcap_observed'),
+  // set once when the Birdeye lifetime-ATH backfill has run for this token (any usable
+  // response, even empty history). Pre-tracking peaks are immutable and post-tracking
+  // peaks arrive via the snapshot high-water update, so a stamped token is never refetched.
+  athBackfilledAt: timestamp('ath_backfilled_at', { withTimezone: true }),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {

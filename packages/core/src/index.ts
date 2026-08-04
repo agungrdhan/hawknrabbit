@@ -21,7 +21,7 @@ export {
   parsePumpFunCreates, PUMPFUN_PROGRAM, parseWalletSwaps, type WalletSwap,
 } from './adapters/helius.js';
 export {
-  BirdeyeAdapter, parseTokenOverview, type BirdeyeTokenOverviewResult,
+  BirdeyeAdapter, parseTokenOverview, parsePriceHistory, type BirdeyeTokenOverviewResult,
 } from './adapters/birdeye.js';
 export { GmgnAdapter, parseTokenStats, type GmgnTokenStats, type GmgnAdapterOpts } from './adapters/gmgn.js';
 export {
@@ -113,3 +113,6 @@ export { telegramEnabled, sendTelegram } from './alerts/telegram.js';
 export {
   insertAlerts, listAlerts, ackAlert, unreadAlertCount, type AlertRow,
 } from './repo/alerts.js';
+export {
+  applyAthBackfill, markAthBackfillAttempt, athBackfillTargets,
+} from './repo/athBackfill.js';

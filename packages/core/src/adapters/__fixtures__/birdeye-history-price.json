@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "data": {
+    "items": [
+      { "unixTime": 1753600000, "value": 0.00012 },
+      { "unixTime": 1753686400, "value": 0.00095 },
+      { "unixTime": 1753772800, "value": 0.00031 }
+    ]
+  }
+}
