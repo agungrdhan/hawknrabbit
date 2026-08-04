@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import { getDb, closeDb } from '../db/client.js';
 import {
   tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, alerts,
@@ -216,6 +216,17 @@ describe('snapshots repo (requires local Postgres + migrations)', () => {
   // I3: requires migration 0011 (tokens.ath_mcap_observed) applied to the target DB.
   describe('ath_mcap_observed high-water mark (requires migration 0011)', () => {
     const CA_ATH = 'INTEG_CA_ATH_HIGHWATER';
+
+    beforeAll(async () => {
+      const db = getDb();
+      // token_snapshots.token_ca has an FK to tokens.ca -- the token row must exist
+      // before insertSnapshot can write a snapshot for it (same pattern as every other
+      // suite in this file: upsertToken/insert-tokens-first, delete-snapshots-then-token
+      // last, FK-safe order both ways).
+      await db.delete(tokenSnapshots).where(eq(tokenSnapshots.tokenCa, CA_ATH));
+      await db.delete(tokens).where(eq(tokens.ca, CA_ATH));
+      await db.insert(tokens).values({ ca: CA_ATH });
+    });
 
     afterAll(async () => {
       const db = getDb();
