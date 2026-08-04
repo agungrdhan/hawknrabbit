@@ -14,6 +14,11 @@ describe('athPill', () => {
     expect(athPill(1_000_000, 50_000).tone).toBe('zone');  // exactly 95%
     expect(athPill(1_000_000, 100_000).label).toBe('↓90%');
   });
+  it('rounds pct to a single shared value before banding and labeling: 89.5% rounds to 90 -> zone, not down', () => {
+    const p = athPill(1_000_000, 105_000); // raw pct 89.5
+    expect(p.label).toBe('↓90%');
+    expect(p.tone).toBe('zone');
+  });
   it('outside band -> down (red)', () => {
     expect(athPill(1_000_000, 200_000).tone).toBe('down'); // 80%
     expect(athPill(1_000_000, 40_000).tone).toBe('down');  // 96%

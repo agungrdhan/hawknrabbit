@@ -16,13 +16,19 @@ export async function markAthBackfillAttempt(ca: string): Promise<void> {
 }
 
 /** Never-backfilled, active, liquid tokens — most liquid first; carries the latest
- *  snapshot's mcap/price so the backfill job can derive supply without a second query. */
+ *  snapshot's mcap/price so the backfill job can derive supply without a second query,
+ *  plus pairCreatedAt/firstSeenAt so the job can derive a per-token history `from` instead
+ *  of a fixed epoch floor (I5 -- Birdeye caps ~1000 points/call). */
 export async function athBackfillTargets(
   cap = 20, minLiquidityUsd = 20_000,
-): Promise<Array<{ ca: string; mcap: number | null; priceUsd: number | null }>> {
+): Promise<Array<{
+  ca: string; mcap: number | null; priceUsd: number | null;
+  pairCreatedAt: Date | null; firstSeenAt: Date;
+}>> {
   const n = Math.max(1, Math.min(500, Math.floor(cap)));
   const rows = await getDb().execute(sql`
-    SELECT t.ca, sn.mcap, sn.price_usd AS "priceUsd"
+    SELECT t.ca, sn.mcap, sn.price_usd AS "priceUsd",
+      t.pair_created_at AS "pairCreatedAt", t.first_seen_at AS "firstSeenAt"
     FROM tokens t
     JOIN LATERAL (
       SELECT s.mcap, s.price_usd, s.liquidity_usd FROM token_snapshots s
@@ -35,5 +41,12 @@ export async function athBackfillTargets(
     ORDER BY sn.liquidity_usd DESC
     LIMIT ${n}
   `);
-  return (rows as unknown as any[]).map((r) => ({ ca: r.ca, mcap: r.mcap, priceUsd: r.priceUsd }));
+  // Raw execute() rows come back with driver-native timestamp values (postgres.js returns
+  // Date instances already, but coerce defensively -- see the .toISOString() lesson in
+  // queries/postdump.ts for why raw sql results can't be trusted to already be Dates).
+  return (rows as unknown as any[]).map((r) => ({
+    ca: r.ca, mcap: r.mcap, priceUsd: r.priceUsd,
+    pairCreatedAt: r.pairCreatedAt == null ? null : new Date(r.pairCreatedAt),
+    firstSeenAt: new Date(r.firstSeenAt),
+  }));
 }

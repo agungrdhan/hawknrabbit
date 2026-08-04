@@ -7,9 +7,14 @@ export function athPill(athMcap: number | null, mcap: number | null):
   { label: string; tone: 'none' | 'near' | 'zone' | 'down' } {
   if (athMcap == null || mcap == null || athMcap <= 0) return { label: '—', tone: 'none' };
   const pct = (1 - mcap / athMcap) * 100;
-  if (pct < 5) return { label: '≈ATH', tone: 'near' };
-  const label = `↓${pct.toFixed(0)}%`;
-  return { label, tone: pct >= 90 && pct <= 95 ? 'zone' : 'down' };
+  // Round ONCE and derive both the label and the band from the same rounded value --
+  // previously the label rounded via toFixed(0) while the band tested the raw pct, so a
+  // value like 89.5 displayed "↓90%" (rounds up) while still getting the red 'down' tone
+  // (raw 89.5 < 90), a label/tone mismatch.
+  const r = Math.round(pct);
+  if (r < 5) return { label: '≈ATH', tone: 'near' };
+  const label = `↓${r}%`;
+  return { label, tone: r >= 90 && r <= 95 ? 'zone' : 'down' };
 }
 
 const TONE = {

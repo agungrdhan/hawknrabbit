@@ -65,6 +65,13 @@ export class BirdeyeAdapter {
       });
       if (!res.ok) return err(`birdeye HTTP ${res.status}`);
       const body = await res.json();
+      // Birdeye can return HTTP 200 with a success=false envelope (e.g. quota/param
+      // errors). Without this check parsePriceHistory silently treats the malformed body
+      // as "no items" -> maxPrice null -> the caller stamps it as a permanent empty-history
+      // result, never refetching a token that in fact has no real data yet (I4).
+      if ((body as { success?: unknown } | null | undefined)?.success !== true) {
+        return err('birdeye body success=false');
+      }
       return ok({ ...parsePriceHistory(body), raw: body }, new Date());
     } catch (e) {
       return err(`birdeye fetch failed: ${(e as Error).message}`);

@@ -59,8 +59,17 @@ describe('athBackfill repo (requires local Postgres + migration 0012)', () => {
     const rows = await athBackfillTargets(500, 20_000);
     const a = rows.find((r) => r.ca === CA_A);
     const e = rows.find((r) => r.ca === CA_E);
-    expect(a).toEqual({ ca: CA_A, mcap: 100_000, priceUsd: 0.001 });
-    expect(e).toEqual({ ca: CA_E, mcap: 400_000, priceUsd: 0.004 });
+    expect(a).toMatchObject({ ca: CA_A, mcap: 100_000, priceUsd: 0.001 });
+    expect(e).toMatchObject({ ca: CA_E, mcap: 400_000, priceUsd: 0.004 });
+  });
+
+  it('athBackfillTargets: rows carry pairCreatedAt/firstSeenAt as Date instances (I5)', async () => {
+    const rows = await athBackfillTargets(500, 20_000);
+    const a = rows.find((r) => r.ca === CA_A);
+    expect(a).toBeDefined();
+    expect(a!.firstSeenAt).toBeInstanceOf(Date);
+    // pairCreatedAt was never set on CA_A -> null is a valid fallback-to-firstSeenAt case.
+    expect(a!.pairCreatedAt === null || a!.pairCreatedAt instanceof Date).toBe(true);
   });
 
   it('applyAthBackfill: sets the high-water ATH and stamps ath_backfilled_at; a later lower call keeps the high-water (GREATEST)', async () => {

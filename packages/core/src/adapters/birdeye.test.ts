@@ -157,4 +157,18 @@ describe('BirdeyeAdapter', () => {
     if (r.status !== 'error') return;
     expect(r.reason).toMatch(/boom/);
   });
+
+  it('fetchPriceHistory returns an error result on an HTTP-200 success=false envelope, never treating it as usable-but-empty (I4)', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: false, data: { items: [{ unixTime: 1, value: 0.001 }] } }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const adapter = new BirdeyeAdapter('secret-key');
+    const r = await adapter.fetchPriceHistory('CA_1', 1_700_000_000);
+    expect(r.status).toBe('error');
+    if (r.status !== 'error') return;
+    expect(r.reason).toMatch(/success/);
+  });
 });

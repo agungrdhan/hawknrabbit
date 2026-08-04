@@ -458,6 +458,54 @@ describe('quality laterals: same-ts tie-break (requires Postgres + migrations)',
   });
 });
 
+describe('athMcapObserved parity on tokenDetail (requires Postgres + migrations, I3)', () => {
+  // Engine parity: GREATEST(high-water, full-retention snapshot max), NULL when both are null.
+  const CA_SNAPSHOT_ONLY = 'ITEST_ATH_SNAPSHOT_ONLY'; // no high-water; snapshot history has a max
+  const CA_HIGH_WATER_ONLY = 'ITEST_ATH_HIGH_WATER_ONLY'; // high-water set; snapshots all smaller
+  const CA_NEITHER = 'ITEST_ATH_NEITHER'; // no high-water, no snapshots -> null
+  const ALL = [CA_SNAPSHOT_ONLY, CA_HIGH_WATER_ONLY, CA_NEITHER];
+  const fresh = new Date(Date.now() - 3600_000);
+  const older = new Date(Date.now() - 5 * 3600_000);
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await db.insert(tokens).values([
+      { ca: CA_SNAPSHOT_ONLY },
+      { ca: CA_HIGH_WATER_ONLY, athMcapObserved: 900_000 },
+      { ca: CA_NEITHER },
+    ]);
+    await db.insert(tokenSnapshots).values([
+      { tokenCa: CA_SNAPSHOT_ONLY, ts: older, mcap: 1_500_000, source: 'dexscreener' },
+      { tokenCa: CA_SNAPSHOT_ONLY, ts: fresh, mcap: 200_000, source: 'dexscreener' },
+      { tokenCa: CA_HIGH_WATER_ONLY, ts: fresh, mcap: 60_000, source: 'dexscreener' },
+    ]);
+  });
+
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await closeDb();
+  });
+
+  it('token with only snapshot history (no high-water) gets athMcapObserved = snapshot max', async () => {
+    const row = await tokenDetail(CA_SNAPSHOT_ONLY);
+    expect(row!.athMcapObserved).toBe(1_500_000);
+  });
+
+  it('token with high-water above every snapshot mcap gets the high-water value', async () => {
+    const row = await tokenDetail(CA_HIGH_WATER_ONLY);
+    expect(row!.athMcapObserved).toBe(900_000);
+  });
+
+  it('token with neither high-water nor snapshots gets null, not 0', async () => {
+    const row = await tokenDetail(CA_NEITHER);
+    expect(row!.athMcapObserved).toBeNull();
+  });
+});
+
 describe('postDumpStatus lateral on tokenDetail (requires Postgres + migrations)', () => {
   const CA = 'ITEST_PD_1';
   const fresh = new Date(Date.now() - 3600_000);

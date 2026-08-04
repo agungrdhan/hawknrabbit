@@ -22,7 +22,13 @@ export async function postDumpTargets(
     JOIN LATERAL (SELECT s.liquidity_usd FROM token_snapshots s WHERE s.token_ca = t.ca ORDER BY s.ts DESC LIMIT 1) sn ON true
     WHERE EXISTS (SELECT 1 FROM token_snapshots sx WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours')
       AND sn.liquidity_usd > ${minLiquidityUsd}
-      AND (SELECT max(s2.mcap) FROM token_snapshots s2 WHERE s2.token_ca = t.ca) > ${minAthMcap * 0.5}
+      -- Parity with postDumpSeries' observedAthMcap: GREATEST(high-water, full-retention
+      -- snapshot max). Reading only the snapshot max here would hide tokens whose only big
+      -- ATH lives in the backfilled ath_mcap_observed high-water column (I1).
+      AND GREATEST(
+            COALESCE(t.ath_mcap_observed, 0),
+            COALESCE((SELECT max(s2.mcap) FROM token_snapshots s2 WHERE s2.token_ca = t.ca), 0)
+          ) > ${minAthMcap * 0.5}
     ORDER BY (SELECT max(p.ts) FROM post_dump_checks p WHERE p.token_ca = t.ca) ASC NULLS FIRST
     LIMIT ${n}
   `);

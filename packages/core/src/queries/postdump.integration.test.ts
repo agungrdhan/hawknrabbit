@@ -70,10 +70,13 @@ describe('postDumpTargets (requires Postgres + migrations)', () => {
   const CA_STALE = 'PDQ_STALE';                     // no snapshot within 48h -> EXCLUDED
   const CA_ROTATION_UNCHECKED = 'PDQ_ROTATION_UNCHECKED'; // never checked -> sorts first
   const CA_ROTATION_CHECKED = 'PDQ_ROTATION_CHECKED';     // has an old post_dump_checks row -> sorts after
+  // I1: only the backfilled high-water column clears the ATH gate; every snapshot mcap is
+  // small. Must still be INCLUDED -- the gate has to mirror postDumpSeries' GREATEST.
+  const CA_HIGH_WATER_ONLY = 'PDQ_HIGH_WATER_ONLY';
 
   const allCas = [
     CA_IN_PREFILTER, CA_LOW_LIQ, CA_LOW_MAX_MCAP, CA_STALE,
-    CA_ROTATION_UNCHECKED, CA_ROTATION_CHECKED,
+    CA_ROTATION_UNCHECKED, CA_ROTATION_CHECKED, CA_HIGH_WATER_ONLY,
   ];
 
   async function cleanup(): Promise<void> {
@@ -86,7 +89,11 @@ describe('postDumpTargets (requires Postgres + migrations)', () => {
   beforeAll(async () => {
     await cleanup();
     const db = getDb();
-    await db.insert(tokens).values(allCas.map((ca) => ({ ca })));
+    await db.insert(tokens).values([
+      ...allCas.filter((ca) => ca !== CA_HIGH_WATER_ONLY).map((ca) => ({ ca })),
+      // High-water column carries the only big ATH (900k); every snapshot mcap stays low.
+      { ca: CA_HIGH_WATER_ONLY, athMcapObserved: 900_000 },
+    ]);
     await db.insert(tokenSnapshots).values([
       // Two rows: an old high-mcap row (ATH prefilter) plus a fresh low-liq/low-mcap row
       // so the "latest snapshot" liquidity check and the "max ever" mcap check are
@@ -107,6 +114,9 @@ describe('postDumpTargets (requires Postgres + migrations)', () => {
 
       { tokenCa: CA_ROTATION_CHECKED, ts: recentTs(40), mcap: 500_000, source: 'dexscreener' },
       { tokenCa: CA_ROTATION_CHECKED, ts: recentTs(1), liquidityUsd: 30_000, source: 'dexscreener' },
+
+      { tokenCa: CA_HIGH_WATER_ONLY, ts: recentTs(40), mcap: 50_000, source: 'dexscreener' },
+      { tokenCa: CA_HIGH_WATER_ONLY, ts: recentTs(1), mcap: 60_000, liquidityUsd: 30_000, source: 'dexscreener' },
     ]);
     // CA_ROTATION_CHECKED has an existing (old) post_dump_checks row -> must rank after the
     // never-checked CA_ROTATION_UNCHECKED.
@@ -122,6 +132,11 @@ describe('postDumpTargets (requires Postgres + migrations)', () => {
   it('includes an in-prefilter token: fresh snapshot, liq > minLiquidityUsd, historical max mcap > minAthMcap*0.5', async () => {
     const targets = await postDumpTargets(500, MIN_LIQ, MIN_ATH_MCAP);
     expect(targets).toContain(CA_IN_PREFILTER);
+  });
+
+  it('I1: includes a token whose ONLY big ATH lives in ath_mcap_observed (all snapshots small)', async () => {
+    const targets = await postDumpTargets(500, MIN_LIQ, MIN_ATH_MCAP);
+    expect(targets).toContain(CA_HIGH_WATER_ONLY);
   });
 
   it('excludes low-liquidity, low-max-mcap, and stale-snapshot tokens', async () => {

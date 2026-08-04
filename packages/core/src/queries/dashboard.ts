@@ -28,7 +28,16 @@ const BASE = sql`
   SELECT
     t.ca, t.name, t.symbol, t.pair_created_at AS "pairCreatedAt", t.first_seen_at AS "firstSeenAt",
     t.watchlist, t.narrative_note AS "narrativeNote", t.narrative_score AS "narrativeScore",
-    t.image_url AS "imageUrl", t.ath_mcap_observed AS "athMcapObserved",
+    t.image_url AS "imageUrl",
+    -- Parity with the postDump engine's observedAthMcap: GREATEST(high-water,
+    -- full-retention snapshot max). Reading only ath_mcap_observed here understated or
+    -- blanked the column for tokens whose peak lives only in snapshot history and hasn't
+    -- been backfilled into the high-water column yet (I3). NULLIF guards mcap 0 (not a
+    -- real ATH) so the column stays NULL, not 0, when neither side has data.
+    NULLIF(GREATEST(
+      COALESCE(t.ath_mcap_observed, 0),
+      COALESCE((SELECT max(s3.mcap) FROM token_snapshots s3 WHERE s3.token_ca = t.ca), 0)
+    ), 0) AS "athMcapObserved",
     sn.price_usd AS "priceUsd", sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
     sn.txns_24h AS "txns24h",
     sn.ts AS "snapshotTs",
