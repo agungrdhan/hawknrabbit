@@ -12,6 +12,7 @@ Solana-first research scanner: discovery → snapshots → hard safety gates →
 - 24h price sparklines per row.
 - Always-on Quality view: 10 GMGN/market criteria (two-tier: market strict, GMGN lenient-until-checked), 🚩 fresh/bundled ratio flags, avg-buy column.
 - Post-Dump scanner tab: 15-criterion bottom-fishing screen (ATH drawdown band, dev/snipers/rug intel, higher-low + MA20/50 structure from own history).
+- Lifetime ATH column ($ATH + drawdown pill, emerald in the 90–95% post-dump zone) — Birdeye once-ever backfill + monotonic high-water.
 
 ### M3 — accum filter + history charts
 
@@ -34,6 +35,12 @@ Like the M3.5 quality criteria, the nine GMGN-sourced post-dump criteria (top10,
 The higher-low and MA20/50 structure criteria are honest about their input: "closes" are hourly-bucketed price averages from the scanner's own snapshot history (`packages/core/src/scoring/priceStructure.ts`), not real OHLC candle closes from an exchange — a reasonable proxy at this snapshot cadence, but not exchange-grade technical analysis. Both need at least `minPricePoints` (12) hourly buckets before they'll evaluate; below that they stay unchecked rather than guessing off a short series. Hourly buckets skip gap hours (no snapshot that hour), so the criteria windows are sample-counted, not strict wall-clock — the checklist's detail strings show the real elapsed span for the window actually evaluated.
 
 **Whole-branch fix wave (2026-08-04):** `higherLow` is a "mostly rising lows" *share* threshold (`higherLowSharePct`, default 60%) rather than an all-minima-strictly-rising veto — the strict check passed 0/36 live tokens; price is dynamic, and a single dip in an otherwise-rising minima sequence shouldn't zero out the whole criterion. The Post-Dump tab is now an uncapped candidate list (any `pass` or `unchecked` verdict, sorted pass-first) mirroring the Accum tab's rationale, rather than a filter over the top-200-by-conviction window that could hide low-conviction post-dump candidates entirely.
+
+### M4.1 — lifetime ATH column + backfill
+
+`apps/workers/src/jobs/athBackfill.ts` runs once per hour (gated on `birdeye.enabled`), capped at 20 tokens/cycle with a 1.1s pace between calls, against `athBackfillTargets` (active-universe tokens above the post-dump liquidity floor, liquidity-DESC, never-backfilled first) — at that budget the active universe cycles through in hours, not minutes, so a freshly-listed token's `$ATH` column may read `—` for a while. Each target is a **once-ever** attempt: Birdeye's full price history (from a fixed `HISTORY_FROM_UNIX` floor of 2020-01-01) is fetched exactly once, and the token is stamped via `markAthBackfillAttempt` regardless of whether history came back empty — only a transport error (rate limit, network) leaves it unstamped for retry next cycle. The observed ATH mcap is derived as `maxHistoricalPrice * (currentMcap / currentPriceUsd)` — i.e. today's implied circulating supply projected back across history. This assumes **constant supply** over the token's lifetime; a token that burned or minted supply after its price peak will get a distorted ATH mcap under this derivation. The result is GREATEST'd into `tokens.ath_mcap_observed`, a monotonic high-water column that only ever rises (see the M4 section above for how live snapshots also feed it).
+
+The dashboard's ATH column (`apps/web/src/components/AthCell.tsx`) renders `$ATH` next to a drawdown pill: emerald `↓90%`–`↓95%` (inclusive) mirrors the post-dump zone band, red outside it, neutral `≈ATH` within 5% of the high, and `—` when either side is unknown. The 90–95% band is a client-side copy of `DEFAULT_POSTDUMP_CONFIG`'s threshold — a server-side config change to that band must be mirrored here manually, same tradeoff as the post-dump checklist's static labels.
 
 ## Quickstart
 

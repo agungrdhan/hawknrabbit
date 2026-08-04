@@ -19,8 +19,9 @@ import PostDumpBadge from './PostDumpBadge';
 import CopyCA from './CopyCA';
 import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 import Sparkline from './Sparkline';
+import AthCell from './AthCell';
 
-const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_80px_70px_70px_70px_60px_56px_44px_60px_100px_90px] gap-x-2 px-2 items-center';
+const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_110px_80px_70px_70px_70px_60px_56px_44px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
 
@@ -99,6 +100,7 @@ const TableRow = memo(function TableRow(props: {
       </div>
       <div><CompletenessPill c={r.completeness} /></div>
       <div className={deltaClass(delta?.mcapDelta, now, delta?.changedAt)}>{usd(r.mcap)}</div>
+      <div><AthCell athMcap={r.athMcapObserved} mcap={r.mcap} /></div>
       <div className={deltaClass(delta?.liquidityDelta, now, delta?.changedAt)}>{usd(r.liquidityUsd)}</div>
       <div className={deltaClass(delta?.volumeDelta, now, delta?.changedAt)}>{volMc(r.volume24h, r.mcap)}</div>
       <div>{r.quality?.avgBuyUsd != null ? usd(r.quality.avgBuyUsd) : '—'}</div>
@@ -182,6 +184,7 @@ export default function DashboardTable() {
     { id: 'momentum6h', label: 'Δ6h', sortable: true },
     { id: 'complete', label: 'Complete', sortable: false },
     { id: 'mcap', label: 'MCap', sortable: true },
+    { id: 'ath', label: 'ATH', sortable: false },
     { id: 'liquidityUsd', label: 'Liq', sortable: true },
     { id: 'volume24h', label: 'Vol/MC', sortable: true },
     { id: 'avgBuy', label: 'AvgBuy', sortable: false },

@@ -8,6 +8,7 @@ export interface DashboardRow {
   pairCreatedAt: Date | null; firstSeenAt: Date; watchlist: boolean;
   narrativeNote: string | null; narrativeScore: number | null;
   priceUsd: number | null; mcap: number | null; liquidityUsd: number | null; volume24h: number | null;
+  athMcapObserved: number | null;
   snapshotTs: Date | null;
   conviction: number | null; subScores: Record<string, number> | null; availability: unknown | null;
   completeness: unknown | null; gates: unknown | null; scoreTs: Date | null;
@@ -27,7 +28,7 @@ const BASE = sql`
   SELECT
     t.ca, t.name, t.symbol, t.pair_created_at AS "pairCreatedAt", t.first_seen_at AS "firstSeenAt",
     t.watchlist, t.narrative_note AS "narrativeNote", t.narrative_score AS "narrativeScore",
-    t.image_url AS "imageUrl",
+    t.image_url AS "imageUrl", t.ath_mcap_observed AS "athMcapObserved",
     sn.price_usd AS "priceUsd", sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
     sn.txns_24h AS "txns24h",
     sn.ts AS "snapshotTs",
