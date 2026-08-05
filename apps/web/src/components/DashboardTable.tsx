@@ -26,7 +26,7 @@ const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_110px_80px_70p
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
 
-function TokenAvatar({ imageUrl, symbol }: { imageUrl: string | null; symbol: string }) {
+export function TokenAvatar({ imageUrl, symbol }: { imageUrl: string | null; symbol: string }) {
   return (
     <>
       {imageUrl && (

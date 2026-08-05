@@ -39,6 +39,9 @@ export default function Header() {
         <Link href="/wallets" className={pathname === '/wallets' ? 'text-neutral-200' : 'text-neutral-500 hover:text-neutral-300'}>
           Wallets
         </Link>
+        <Link href="/watchlist" className={pathname === '/watchlist' ? 'text-neutral-200' : 'text-neutral-500 hover:text-neutral-300'}>
+          Watchlist
+        </Link>
         <Link
           href="/alerts"
           className={`flex items-center gap-1.5 ${pathname === '/alerts' ? 'text-neutral-200' : 'text-neutral-500 hover:text-neutral-300'}`}

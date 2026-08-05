@@ -13,6 +13,7 @@ Solana-first research scanner: discovery → snapshots → hard safety gates →
 - Always-on Quality view: 10 GMGN/market criteria (two-tier: market strict, GMGN lenient-until-checked), 🚩 fresh/bundled ratio flags, avg-buy column.
 - Post-Dump scanner tab: 15-criterion bottom-fishing screen (ATH drawdown band, dev/snipers/rug intel, higher-low + MA20/50 structure from own history).
 - Lifetime ATH column ($ATH + drawdown pill, emerald in the 90–95% post-dump zone) — Birdeye once-ever backfill + monotonic high-water.
+- Watchlist: one-click ★ with price baseline, /watchlist page with since-★ multiple (7.2x pills).
 
 ### M3 — accum filter + history charts
 
@@ -41,6 +42,10 @@ The higher-low and MA20/50 structure criteria are honest about their input: "clo
 `apps/workers/src/jobs/athBackfill.ts` runs once per hour (gated on `birdeye.enabled`), capped at 20 tokens/cycle with a 1.1s pace between calls, against `athBackfillTargets` (active-universe tokens above the post-dump liquidity floor, liquidity-DESC, never-backfilled first) — at that budget the active universe cycles through in hours, not minutes, so a freshly-listed token's `$ATH` column may read `—` for a while. Each target is a **once-ever** attempt: Birdeye's full price history (from a fixed `HISTORY_FROM_UNIX` floor of 2020-01-01) is fetched exactly once, and the token is stamped via `markAthBackfillAttempt` regardless of whether history came back empty — only a transport error (rate limit, network) leaves it unstamped for retry next cycle. The observed ATH mcap is derived as `maxHistoricalPrice * (currentMcap / currentPriceUsd)` — i.e. today's implied circulating supply projected back across history. This assumes **constant supply** over the token's lifetime; a token that burned or minted supply after its price peak will get a distorted ATH mcap under this derivation. The result is GREATEST'd into `tokens.ath_mcap_observed`, a monotonic high-water column that only ever rises (see the M4 section above for how live snapshots also feed it).
 
 The dashboard's ATH column (`apps/web/src/components/AthCell.tsx`) renders `$ATH` next to a drawdown pill: emerald `↓90%`–`↓95%` (inclusive) mirrors the post-dump zone band, red outside it, neutral `≈ATH` within 5% of the high, and `—` when either side is unknown. The 90–95% band is a client-side copy of `DEFAULT_POSTDUMP_CONFIG`'s threshold — a server-side config change to that band must be mirrored here manually, same tradeoff as the post-dump checklist's static labels.
+
+### M5 — watchlist + since-★ multiple
+
+Starring a row (★ toggle, dashboard rows or `/watchlist`) captures a price baseline atomically: `watchlisted_at = now()` and `watch_price_usd` = the latest snapshot price at star time — which may be `null` if no snapshot/price exists yet for that token (honest — the pill just renders `—` until a price arrives). Unstarring clears both fields; re-starring always starts a fresh baseline, there is no history of prior stars. `/watchlist` (`GET /api/watchlist`) lists every starred token uncapped by conviction — starring is the strongest signal there is, it must never fall out of view — with the same enrichment (quality, sparklines) as the main dashboard. The Since-★ pill (`sinceStarPill` in `apps/web/src/components/SinceStar.tsx`) is a pure price multiple (`current / baseline`): emerald ≥1.5x, red <0.9x, neutral in between, rounding to a whole number at ≥10x (e.g. `7.2x`, `12x`).
 
 ## Quickstart
 
