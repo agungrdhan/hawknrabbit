@@ -22,12 +22,14 @@ export interface ApiRow {
   ca: string; name: string; symbol: string;
   pairCreatedAt: string | null; firstSeenAt: string; watchlist: boolean;
   priceUsd: number | null; mcap: number | null; liquidityUsd: number | null; volume24h: number | null;
+  athMcapObserved: number | null;
   snapshotTs: string | null; conviction: number | null; momentum6h: number | null;
   subScores: Record<string, number> | null;
   completeness: { active: number; total: number } | null; scoreTs: string | null;
   safetyPassed: boolean | null; hardFail: boolean | null; failReasons: string[]; safetyTs: string | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
+  postDumpStatus: string | null;
   spark: number[] | null; sparkDir: 'up' | 'down' | 'flat' | null;
   quality: QualityResult | null;
 }

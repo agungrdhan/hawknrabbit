@@ -1,15 +1,17 @@
 import {
   DexScreenerAdapter, HeliusAdapter, BirdeyeAdapter, GmgnAdapter, getEnv, pruneRawResponses,
   activeRefreshSet, enrichmentTargets, getActiveConfig, DEFAULT_ALERT_CONFIG, telegramEnabled,
-  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG,
+  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG, DEFAULT_POSTDUMP_CONFIG,
 } from '@scanner/core';
 import { runDiscoveryOnce } from './jobs/discovery.js';
 import { runEnrichmentOnce } from './jobs/enrichment.js';
 import { runWalletIngestOnce } from './jobs/walletIngester.js';
 import { runHolderSampleOnce } from './jobs/holderSampler.js';
 import { runGmgnStatsOnce } from './jobs/gmgnStats.js';
+import { runAthBackfillOnce } from './jobs/athBackfill.js';
 import { runScoringOnce } from './jobs/scorer.js';
 import { runAccumDetectionOnce } from './jobs/accumDetector.js';
+import { runPostDumpDetectionOnce } from './jobs/postDumpDetector.js';
 import { runAlertsOnce } from './jobs/alerter.js';
 
 export function computeNextRun(_lastRun: Date | null, intervalMs: number, now: Date): Date {
@@ -36,6 +38,7 @@ const ACCUM_INTERVAL_MS = 600_000;        // 10min, after scoring, before alerts
 //   accumulation alerts. Adjust both together (see queries/accumulation.ts).
 const ALERTS_INTERVAL_MS = 120_000;       // 2min, after scoring
 const PRUNE_INTERVAL_MS = 3_600_000;      // 1h
+const ATH_BACKFILL_INTERVAL_MS = 3_600_000; // 1h — once-ever per token, ~20 calls/hr free-tier budget
 // GMGN_STATS_INTERVAL_MS is config-driven (quality.gmgn.intervalMin) -- computed below
 // once the active config is loaded, same pattern as HOLDER_SAMPLE_INTERVAL_MS.
 
@@ -46,7 +49,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cas.length === 0) console.warn('DISCOVERY_SEED_CAS not set — relying on feed discovery only');
   const { seedConfig } = await import('@scanner/core');
   await seedConfig(); // idempotent: guarantees v1 (inactive) and v2 (active) config rows exist (FK target for score_history)
-  console.log('config v1..v4 ensured (v4 active)');
+  console.log('config v1..v5 ensured (v5 active)');
   console.log(telegramEnabled() ? 'telegram: enabled' : 'telegram: dormant (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID unset — alerts stay in-app only)');
   const dex = new DexScreenerAdapter();
   const helius = new HeliusAdapter(env.heliusApiKey);
@@ -66,6 +69,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // requires a restart to pick up new circuit/interval values.
   const qualityGmgnCfg = (await getActiveConfig()).quality?.gmgn ?? DEFAULT_QUALITY_CONFIG.gmgn;
   const GMGN_STATS_INTERVAL_MS = qualityGmgnCfg.intervalMin * 60_000;
+
+  // ScoringConfig.postdump is optional (v1..v4 rows predate it) -- fall back to the v5
+  // defaults so the post-dump detector tier still works against an older active config.
+  // Read once at startup (same pattern as the accumulation sampler / gmgn config above).
+  const postdumpCfg = (await getActiveConfig()).postdump ?? DEFAULT_POSTDUMP_CONFIG;
+  const POSTDUMP_INTERVAL_MS = (postdumpCfg.detector.intervalMin ?? 10) * 60_000;
   const gmgn = new GmgnAdapter(undefined, undefined, {
     tripThreshold: qualityGmgnCfg.tripThreshold,
     cooldownMs: qualityGmgnCfg.cooldownMin * 60_000,
@@ -77,8 +86,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let nextWalletIngest: Date | null = null;
   let nextHolderSample: Date | null = null;
   let nextGmgnStats: Date | null = null;
+  let nextAthBackfill: Date | null = null;
   let nextScoring: Date | null = null;
   let nextAccum: Date | null = null;
+  let nextPostDump: Date | null = null;
   let nextAlerts: Date | null = null;
   let nextPrune: Date | null = null;
 
@@ -126,6 +137,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         console.log(new Date().toISOString(), 'accum-detector', r);
         nextAccum = computeNextRun(now, ACCUM_INTERVAL_MS, now);
       }
+      if (dueNow(nextPostDump, now)) {
+        const pdCfg = (await getActiveConfig()).postdump ?? DEFAULT_POSTDUMP_CONFIG;
+        const r = await runPostDumpDetectionOnce(pdCfg);
+        console.log(new Date().toISOString(), 'post-dump', r);
+        nextPostDump = computeNextRun(now, POSTDUMP_INTERVAL_MS, now);
+      }
       if (dueNow(nextAlerts, now)) {
         const cfg = await getActiveConfig();
         const alertCfg = cfg.alerts ?? DEFAULT_ALERT_CONFIG;
@@ -143,6 +160,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         });
         console.log(new Date().toISOString(), 'gmgn-stats', r);
         nextGmgnStats = computeNextRun(now, GMGN_STATS_INTERVAL_MS, now);
+      }
+      if (birdeye.enabled && dueNow(nextAthBackfill, now)) {
+        const pdCfg = (await getActiveConfig()).postdump ?? DEFAULT_POSTDUMP_CONFIG;
+        const r = await runAthBackfillOnce(birdeye, {
+          capPerCycle: 20, paceMs: 1_100, minLiquidityUsd: pdCfg.minLiquidityUsd,
+        });
+        console.log(new Date().toISOString(), 'ath-backfill', r);
+        nextAthBackfill = computeNextRun(now, ATH_BACKFILL_INTERVAL_MS, now);
       }
       if (dueNow(nextPrune, now)) {
         await pruneRawResponses();

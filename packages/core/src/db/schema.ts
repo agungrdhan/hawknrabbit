@@ -23,6 +23,15 @@ export const tokens = pgTable('tokens', {
   // rotation keys on attempts so blocked/missing tokens can't clog the capped head
   // (same lesson as lastRefreshAt).
   lastGmgnAttemptAt: timestamp('last_gmgn_attempt_at', { withTimezone: true }),
+  // Monotonic high-water mcap (migration 0011), maintained by insertSnapshot on every
+  // non-null-mcap snapshot. Survives snapshot pruning -- raw max(token_snapshots.mcap)
+  // decays as rows fall out of the 14d retention window, so this is the only durable
+  // "true" all-time-high once a token's early peak ages past 14 days.
+  athMcapObserved: doublePrecision('ath_mcap_observed'),
+  // set once when the Birdeye lifetime-ATH backfill has run for this token (any usable
+  // response, even empty history). Pre-tracking peaks are immutable and post-tracking
+  // peaks arrive via the snapshot high-water update, so a stamped token is never refetched.
+  athBackfilledAt: timestamp('ath_backfilled_at', { withTimezone: true }),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {
@@ -175,4 +184,19 @@ export const walletStats = pgTable('wallet_stats', {
   holders: integer('holders'),
   freshWallets: integer('fresh_wallets'),
   bundledWallets: integer('bundled_wallets'),
+  devPct: doublePrecision('dev_pct'),
+  snipersPct: doublePrecision('snipers_pct'),
+  rugPct: doublePrecision('rug_pct'),
+  totalFeesSol: doublePrecision('total_fees_sol'),
+  athMcap: doublePrecision('ath_mcap'),
 }, (t) => ({ byTokenTs: index('wallet_stats_token_ts_idx').on(t.tokenCa, t.ts) }));
+
+export const postDumpChecks = pgTable('post_dump_checks', {
+  id: serial('id').primaryKey(),
+  tokenCa: text('token_ca').notNull(),
+  ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
+  status: text('status').notNull(), // 'pass' | 'fail' | 'unchecked'
+  criteria: jsonb('criteria').notNull(),
+  athRef: jsonb('ath_ref'), // { source: 'gmgn'|'observed', mcap: number } | null
+  windowH: integer('window_h').notNull(),
+}, (t) => ({ byTokenTs: index('post_dump_token_ts_idx').on(t.tokenCa, t.ts) }));

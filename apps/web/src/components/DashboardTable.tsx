@@ -1,6 +1,7 @@
 'use client';
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   createColumnHelper, getCoreRowModel, getSortedRowModel,
   useReactTable, type SortingState,
@@ -14,11 +15,13 @@ import FilterBar from './FilterBar';
 import CompletenessPill from './CompletenessPill';
 import AccumPill from './AccumPill';
 import QualityBadge from './QualityBadge';
+import PostDumpBadge from './PostDumpBadge';
 import CopyCA from './CopyCA';
 import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 import Sparkline from './Sparkline';
+import AthCell from './AthCell';
 
-const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_80px_70px_70px_70px_60px_56px_44px_60px_100px_90px] gap-x-2 px-2 items-center';
+const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_110px_80px_70px_70px_70px_60px_56px_44px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
 
@@ -57,9 +60,9 @@ const col = createColumnHelper<ApiRow>();
 const TableRow = memo(function TableRow(props: {
   r: ApiRow; rank: number; delta: RowDelta | undefined; now: number;
   onPreview: (ca: string) => void; onPreviewCancel: () => void;
-  style: CSSProperties;
+  style: CSSProperties; view: Filters['view'];
 }) {
-  const { r, rank, delta, now, style } = props;
+  const { r, rank, delta, now, style, view } = props;
   const fr = freshness(r.scoreTs ?? r.snapshotTs);
   const isNew = delta?.isNew || now - new Date(r.firstSeenAt).getTime() < NEW_BADGE_MS;
   return (
@@ -97,6 +100,7 @@ const TableRow = memo(function TableRow(props: {
       </div>
       <div><CompletenessPill c={r.completeness} /></div>
       <div className={deltaClass(delta?.mcapDelta, now, delta?.changedAt)}>{usd(r.mcap)}</div>
+      <div><AthCell athMcap={r.athMcapObserved} mcap={r.mcap} /></div>
       <div className={deltaClass(delta?.liquidityDelta, now, delta?.changedAt)}>{usd(r.liquidityUsd)}</div>
       <div className={deltaClass(delta?.volumeDelta, now, delta?.changedAt)}>{volMc(r.volume24h, r.mcap)}</div>
       <div>{r.quality?.avgBuyUsd != null ? usd(r.quality.avgBuyUsd) : '—'}</div>
@@ -105,7 +109,7 @@ const TableRow = memo(function TableRow(props: {
         {r.trackedWallets == null ? '—' : r.trackedWallets}
       </div>
       <div><AccumPill status={r.accumStatus} /></div>
-      <div><QualityBadge quality={r.quality} /></div>
+      <div>{view === 'postdump' ? <PostDumpBadge status={r.postDumpStatus} /> : <QualityBadge quality={r.quality} />}</div>
       <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
       <div className={
         r.hardFail || r.failReasons.length ? 'text-red-400'
@@ -121,10 +125,22 @@ const TableRow = memo(function TableRow(props: {
       <div className={fr.stale ? 'text-red-400' : 'text-neutral-500'}>{fr.label}</div>
     </Link>
   );
-}, (a, b) => a.r === b.r && a.delta === b.delta && a.rank === b.rank && a.style.transform === b.style.transform && a.now === b.now);
+}, (a, b) => a.r === b.r && a.delta === b.delta && a.rank === b.rank && a.style.transform === b.style.transform && a.now === b.now && a.view === b.view);
 
 export default function DashboardTable() {
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [filters, setFilters] = useState<Filters>(() => {
+    const v = searchParams.get('view');
+    return { ...DEFAULT_FILTERS, view: v === 'postdump' || v === 'all' ? v : 'earlystage' };
+  });
+  const onFiltersChange = useCallback((f: Filters) => {
+    setFilters(f);
+    const qs = new URLSearchParams(window.location.search);
+    if (f.view === 'earlystage') qs.delete('view'); else qs.set('view', f.view);
+    router.replace(`${pathname}${qs.size ? `?${qs}` : ''}`, { scroll: false });
+  }, [router, pathname]);
   const { rows, deltas, total, loading, error, lastGoodAt, fetching, refresh } = useTokenPolling(filters);
   const { requestPreview, cancelPreview, lightbox } = useBubblesLightbox();
   const [sorting, setSorting] = useState<SortingState>([{ id: 'conviction', desc: true }]);
@@ -168,6 +184,7 @@ export default function DashboardTable() {
     { id: 'momentum6h', label: 'Δ6h', sortable: true },
     { id: 'complete', label: 'Complete', sortable: false },
     { id: 'mcap', label: 'MCap', sortable: true },
+    { id: 'ath', label: 'ATH', sortable: false },
     { id: 'liquidityUsd', label: 'Liq', sortable: true },
     { id: 'volume24h', label: 'Vol/MC', sortable: true },
     { id: 'avgBuy', label: 'AvgBuy', sortable: false },
@@ -192,7 +209,7 @@ export default function DashboardTable() {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <FilterBar filters={filters} onChange={setFilters} total={total} shown={rows.length} />
+        <FilterBar filters={filters} onChange={onFiltersChange} total={total} shown={rows.length} />
         <button onClick={refresh} disabled={fetching} title="Refresh now"
           className="rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400 hover:text-neutral-200 disabled:opacity-50">
           <span className={fetching ? 'inline-block animate-spin' : ''}>⟳</span> refresh
@@ -221,7 +238,7 @@ export default function DashboardTable() {
             <div key={i} className="h-[30px] rounded bg-neutral-900 animate-pulse" />
           ))}
         </div>
-      ) : rows.length === 0 && !error && filters.accumMin !== 'any' && filters.view === 'quality' ? (
+      ) : rows.length === 0 && !error && filters.accumMin !== 'any' && filters.view === 'earlystage' ? (
         <div className="py-16 text-center text-sm text-neutral-500">
           No accum-flagged tokens survive the Quality screen.
           <p className="mt-1 text-xs text-neutral-600">
@@ -235,7 +252,14 @@ export default function DashboardTable() {
             The detector flags accumulation/watch as data accumulates — try Watch, or Any to clear.
           </p>
         </div>
-      ) : rows.length === 0 && !error && filters.view === 'quality' && filters.accumMin === 'any' ? (
+      ) : rows.length === 0 && !error && filters.view === 'postdump' ? (
+        <div className="py-16 text-center text-sm text-neutral-500">
+          No tokens in the post-dump zone yet.
+          <p className="mt-1 text-xs text-neutral-600">
+            The detector scans for coins down 90–95% from ATH with bottoming structure — candidates appear as the detector cycles (~10min).
+          </p>
+        </div>
+      ) : rows.length === 0 && !error && filters.view === 'earlystage' && filters.accumMin === 'any' ? (
         <div className="py-16 text-center text-sm text-neutral-500">
           No tokens meet the quality criteria yet.
           <p className="mt-1 text-xs text-neutral-600">
@@ -257,7 +281,7 @@ export default function DashboardTable() {
             {virt.getVirtualItems().map((vi) => {
               const r = sorted[vi.index]!.original;
               return (
-                <TableRow key={r.ca} r={r} rank={vi.index} delta={deltas.get(r.ca)} now={now}
+                <TableRow key={r.ca} r={r} rank={vi.index} delta={deltas.get(r.ca)} now={now} view={filters.view}
                   onPreview={requestPreview} onPreviewCancel={cancelPreview}
                   style={{ position: 'absolute', top: 0, transform: `translateY(${vi.start}px)`, height: 44 }} />
               );

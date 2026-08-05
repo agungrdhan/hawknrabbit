@@ -1,4 +1,4 @@
-import { tokenDetail, tokenTrackedWallets, latestAccumulationCheck, evaluateQuality, DEFAULT_QUALITY_CONFIG, getActiveConfig } from '@scanner/core';
+import { tokenDetail, tokenTrackedWallets, latestAccumulationCheck, latestPostDumpCheck, evaluateQuality, DEFAULT_QUALITY_CONFIG, getActiveConfig } from '@scanner/core';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import GateChecklist from '@/components/GateChecklist';
@@ -9,6 +9,7 @@ import AccumPill from '@/components/AccumPill';
 import BubblemapsEmbed from '@/components/BubblemapsEmbed';
 import TokenChartsLazy from '@/components/charts/TokenChartsLazy';
 import QualityChecklist from '@/components/QualityChecklist';
+import PostDumpChecklist from '@/components/PostDumpChecklist';
 import { usd, ageLabel, freshness } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -56,8 +57,8 @@ function validConditions(c: unknown): Record<ConditionKey, AccumCondition> | nul
 
 export default async function TokenPage({ params }: { params: Promise<{ ca: string }> }) {
   const { ca } = await params;
-  const [row, trackedWallets, accumCheck] = await Promise.all([
-    tokenDetail(ca), tokenTrackedWallets(ca), latestAccumulationCheck(ca),
+  const [row, trackedWallets, accumCheck, postDumpCheck] = await Promise.all([
+    tokenDetail(ca), tokenTrackedWallets(ca), latestAccumulationCheck(ca), latestPostDumpCheck(ca),
   ]);
   if (!row) notFound();
   const accumConditions = accumCheck ? validConditions(accumCheck.conditions) : null;
@@ -143,6 +144,11 @@ export default async function TokenPage({ params }: { params: Promise<{ ca: stri
       <section className="rounded border border-neutral-800 p-3">
         <h2 className="text-xs uppercase text-neutral-500 mb-2">Quality criteria (GMGN)</h2>
         <QualityChecklist quality={quality} statsAgeMs={statsAgeMs} />
+      </section>
+
+      <section className="rounded border border-neutral-800 p-3">
+        <h2 className="text-xs uppercase text-neutral-500 mb-2">Post-Dump criteria</h2>
+        <PostDumpChecklist check={postDumpCheck} />
       </section>
 
       <section className="rounded border border-neutral-800 p-3">

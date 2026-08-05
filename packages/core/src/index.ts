@@ -21,7 +21,7 @@ export {
   parsePumpFunCreates, PUMPFUN_PROGRAM, parseWalletSwaps, type WalletSwap,
 } from './adapters/helius.js';
 export {
-  BirdeyeAdapter, parseTokenOverview, type BirdeyeTokenOverviewResult,
+  BirdeyeAdapter, parseTokenOverview, parsePriceHistory, type BirdeyeTokenOverviewResult,
 } from './adapters/birdeye.js';
 export { GmgnAdapter, parseTokenStats, type GmgnTokenStats, type GmgnAdapterOpts } from './adapters/gmgn.js';
 export {
@@ -41,10 +41,11 @@ export {
   insertWalletStats, markGmgnAttempts, type GmgnStatsRow,
 } from './repo/walletStats.js';
 export {
-  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V3_CONFIG, DEFAULT_V4_CONFIG,
-  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG,
+  DEFAULT_V1_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V3_CONFIG, DEFAULT_V4_CONFIG, DEFAULT_V5_CONFIG,
+  DEFAULT_ACCUMULATION_CONFIG, DEFAULT_QUALITY_CONFIG, DEFAULT_POSTDUMP_CONFIG,
   tierScore, ageScore,
   type ScoringConfig, type SubScoreKey, type Tier, type AgeBand, type AccumulationConfig, type QualityConfig,
+  type PostDumpConfig,
 } from './scoring/config.js';
 export {
   detectAccumulation,
@@ -54,6 +55,9 @@ export {
   type AccumSeriesPoint, type AccumInput, type AccumCondition, type AccumulationResult,
 } from './scoring/accumulation.js';
 export {
+  localMinima, movingAverage, maStructureShare,
+} from './scoring/priceStructure.js';
+export {
   computeScore, scanScore, structureScore, onchainScore,
   type ScoreInput, type ScoreResult, type ScoreSnapshotInput,
 } from './scoring/score.js';
@@ -61,11 +65,16 @@ export {
   evaluateQuality,
   type CriterionKey, type CriterionStatus, type QualityInput, type QualityResult,
 } from './scoring/quality.js';
+export {
+  evaluatePostDump,
+  type PostDumpKey, type PostDumpCriterionStatus, type PostDumpInput, type PostDumpResult,
+} from './scoring/postdump.js';
 export { getActiveConfig, __resetConfigCache } from './scoring/config.js';
 export { seedConfig } from './db/seed.js';
 export { insertScore } from './repo/scores.js';
 export {
-  dashboardRows, accumDashboardRows, tokenDetail, scoringInput, countTokens, activeRefreshSet, filterUnknownCas,
+  dashboardRows, accumDashboardRows, postDumpDashboardRows, tokenDetail, scoringInput, countTokens,
+  activeRefreshSet, filterUnknownCas,
   enrichmentTargets, holderSamplerTargets, gmgnStatsTargets,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
@@ -77,6 +86,12 @@ export {
 export {
   tokenSeries, sparklines, type SeriesPoint, type TokenSeries,
 } from './queries/series.js';
+export {
+  postDumpSeries, postDumpTargets, type PostDumpSeriesData,
+} from './queries/postdump.js';
+export {
+  insertPostDumpCheck, latestPostDumpCheck,
+} from './repo/postDumpChecks.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,
@@ -98,3 +113,6 @@ export { telegramEnabled, sendTelegram } from './alerts/telegram.js';
 export {
   insertAlerts, listAlerts, ackAlert, unreadAlertCount, type AlertRow,
 } from './repo/alerts.js';
+export {
+  applyAthBackfill, markAthBackfillAttempt, athBackfillTargets,
+} from './repo/athBackfill.js';

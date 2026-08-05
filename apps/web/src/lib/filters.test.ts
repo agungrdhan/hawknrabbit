@@ -6,7 +6,7 @@ describe('buildQuery', () => {
     expect(buildQuery(DEFAULT_FILTERS)).toBe('limit=200');
   });
   it('encodes non-default safety, minScore, minLiq, maxAgeHours', () => {
-    const qs = buildQuery({ safety: 'failed', minScore: 40, minLiq: 10_000, maxAgeHours: 72, mcapBand: 'any', accumMin: 'any', view: 'quality' });
+    const qs = buildQuery({ safety: 'failed', minScore: 40, minLiq: 10_000, maxAgeHours: 72, mcapBand: 'any', accumMin: 'any', view: 'earlystage' });
     expect(qs).toContain('safety=failed');
     expect(qs).toContain('minScore=40');
     expect(qs).toContain('minLiq=10000');
@@ -22,7 +22,8 @@ describe('buildQuery', () => {
   it('respects a custom limit', () => {
     expect(buildQuery(DEFAULT_FILTERS, 500)).toContain('limit=500');
   });
-  it('view=all emitted only when selected; quality default omitted', () => {
+  it('view=postdump/all emitted only when selected; earlystage default omitted', () => {
+    expect(buildQuery({ ...DEFAULT_FILTERS, view: 'postdump' })).toContain('view=postdump');
     expect(buildQuery({ ...DEFAULT_FILTERS, view: 'all' })).toContain('view=all');
     expect(buildQuery(DEFAULT_FILTERS)).not.toContain('view=');
   });

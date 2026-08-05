@@ -9,6 +9,8 @@ export interface GmgnStatsRow {
   topHoldersPct: number | null; bundlerPct: number | null; phishingPct: number | null;
   insidersPct: number | null; holders: number | null;
   freshWallets: number | null; bundledWallets: number | null;
+  devPct: number | null; snipersPct: number | null; rugPct: number | null;
+  totalFeesSol: number | null; athMcap: number | null;
 }
 
 export async function insertWalletStats(ca: string, s: Omit<GmgnTokenStats, 'raw'>): Promise<void> {
@@ -17,6 +19,8 @@ export async function insertWalletStats(ca: string, s: Omit<GmgnTokenStats, 'raw
     topHoldersPct: s.topHoldersPct, bundlerPct: s.bundlerPct, phishingPct: s.phishingPct,
     insidersPct: s.insidersPct, holders: s.holders,
     freshWallets: s.freshWallets, bundledWallets: s.bundledWallets,
+    devPct: s.devPct, snipersPct: s.snipersPct, rugPct: s.rugPct,
+    totalFeesSol: s.totalFeesSol, athMcap: s.athMcap,
   });
 }
 

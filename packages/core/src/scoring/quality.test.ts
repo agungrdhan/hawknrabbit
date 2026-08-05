@@ -6,6 +6,7 @@ const cfg = DEFAULT_QUALITY_CONFIG;
 const goodStats = {
   ts: new Date(), topHoldersPct: 10, bundlerPct: 20, phishingPct: 10, insidersPct: 2,
   holders: 900, freshWallets: 150, bundledWallets: 130,
+  devPct: null, snipersPct: null, rugPct: null, totalFeesSol: null, athMcap: null,
 };
 const prevStats = { ...goodStats, ts: new Date(Date.now() - 600_000), freshWallets: 140, bundledWallets: 120 };
 const goodMarket = { liquidityUsd: 50_000, volume24h: 250_000, txns24h: 3000 };

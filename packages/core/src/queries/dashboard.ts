@@ -8,6 +8,7 @@ export interface DashboardRow {
   pairCreatedAt: Date | null; firstSeenAt: Date; watchlist: boolean;
   narrativeNote: string | null; narrativeScore: number | null;
   priceUsd: number | null; mcap: number | null; liquidityUsd: number | null; volume24h: number | null;
+  athMcapObserved: number | null;
   snapshotTs: Date | null;
   conviction: number | null; subScores: Record<string, number> | null; availability: unknown | null;
   completeness: unknown | null; gates: unknown | null; scoreTs: Date | null;
@@ -16,6 +17,7 @@ export interface DashboardRow {
   safetyPassed: boolean | null; failReasons: string[]; top10HolderPct: number | null; safetyTs: Date | null;
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
+  postDumpStatus: string | null;
   wsLatest: GmgnStatsRow | null; wsPrev: GmgnStatsRow | null;
   birdeyeHolders: number | null; vBuy24hUsd: number | null; buys24h: number | null;
   beBuys24h: number | null;
@@ -27,6 +29,15 @@ const BASE = sql`
     t.ca, t.name, t.symbol, t.pair_created_at AS "pairCreatedAt", t.first_seen_at AS "firstSeenAt",
     t.watchlist, t.narrative_note AS "narrativeNote", t.narrative_score AS "narrativeScore",
     t.image_url AS "imageUrl",
+    -- Parity with the postDump engine's observedAthMcap: GREATEST(high-water,
+    -- full-retention snapshot max). Reading only ath_mcap_observed here understated or
+    -- blanked the column for tokens whose peak lives only in snapshot history and hasn't
+    -- been backfilled into the high-water column yet (I3). NULLIF guards mcap 0 (not a
+    -- real ATH) so the column stays NULL, not 0, when neither side has data.
+    NULLIF(GREATEST(
+      COALESCE(t.ath_mcap_observed, 0),
+      COALESCE((SELECT max(s3.mcap) FROM token_snapshots s3 WHERE s3.token_ca = t.ca), 0)
+    ), 0) AS "athMcapObserved",
     sn.price_usd AS "priceUsd", sn.mcap, sn.liquidity_usd AS "liquidityUsd", sn.volume_24h AS "volume24h",
     sn.txns_24h AS "txns24h",
     sn.ts AS "snapshotTs",
@@ -38,14 +49,19 @@ const BASE = sql`
     sf.ts AS "safetyTs",
     tw.n AS "trackedWallets",
     ac.status AS "accumStatus",
+    pd.status AS "postDumpStatus",
     hs.holders AS "birdeyeHolders",
     sn.buys_24h AS "buys24h",
     ws1.ts AS "wsLatestTs", ws1.top_holders_pct AS "wsLatestTop10", ws1.bundler_pct AS "wsLatestBundler",
     ws1.phishing_pct AS "wsLatestPhishing", ws1.insiders_pct AS "wsLatestInsiders",
     ws1.holders AS "wsLatestHolders", ws1.fresh_wallets AS "wsLatestFresh", ws1.bundled_wallets AS "wsLatestBundled",
+    ws1.dev_pct AS "wsLatestDev", ws1.snipers_pct AS "wsLatestSnipers", ws1.rug_pct AS "wsLatestRug",
+    ws1.total_fees_sol AS "wsLatestFees", ws1.ath_mcap AS "wsLatestAth",
     ws2.ts AS "wsPrevTs", ws2.fresh_wallets AS "wsPrevFresh", ws2.bundled_wallets AS "wsPrevBundled",
     ws2.top_holders_pct AS "wsPrevTop10", ws2.bundler_pct AS "wsPrevBundlerP", ws2.phishing_pct AS "wsPrevPhishing",
     ws2.insiders_pct AS "wsPrevInsiders", ws2.holders AS "wsPrevHolders",
+    ws2.dev_pct AS "wsPrevDev", ws2.snipers_pct AS "wsPrevSnipers", ws2.rug_pct AS "wsPrevRug",
+    ws2.total_fees_sol AS "wsPrevFees", ws2.ath_mcap AS "wsPrevAth",
     be.v_buy AS "vBuy24hUsd", be.be_buys24h AS "beBuys24h"
   FROM tokens t
   LEFT JOIN LATERAL (
@@ -71,6 +87,9 @@ const BASE = sql`
     SELECT a.status FROM accumulation_checks a WHERE a.token_ca = t.ca ORDER BY a.ts DESC LIMIT 1
   ) ac ON true
   LEFT JOIN LATERAL (
+    SELECT p.status FROM post_dump_checks p WHERE p.token_ca = t.ca ORDER BY p.ts DESC, p.id DESC LIMIT 1
+  ) pd ON true
+  LEFT JOIN LATERAL (
     SELECT h.holders FROM holder_samples h WHERE h.token_ca = t.ca ORDER BY h.ts DESC LIMIT 1
   ) hs ON true
   LEFT JOIN LATERAL (
@@ -92,8 +111,10 @@ function mapRow(r: any): DashboardRow {
   const {
     wsLatestTs, wsLatestTop10, wsLatestBundler, wsLatestPhishing, wsLatestInsiders,
     wsLatestHolders, wsLatestFresh, wsLatestBundled,
+    wsLatestDev, wsLatestSnipers, wsLatestRug, wsLatestFees, wsLatestAth,
     wsPrevTs, wsPrevFresh, wsPrevBundled, wsPrevTop10, wsPrevBundlerP, wsPrevPhishing,
     wsPrevInsiders, wsPrevHolders,
+    wsPrevDev, wsPrevSnipers, wsPrevRug, wsPrevFees, wsPrevAth,
     ...rest
   } = r;
   return {
@@ -109,12 +130,16 @@ function mapRow(r: any): DashboardRow {
       topHoldersPct: wsLatestTop10, bundlerPct: wsLatestBundler,
       phishingPct: wsLatestPhishing, insidersPct: wsLatestInsiders,
       holders: wsLatestHolders, freshWallets: wsLatestFresh, bundledWallets: wsLatestBundled,
+      devPct: wsLatestDev, snipersPct: wsLatestSnipers, rugPct: wsLatestRug,
+      totalFeesSol: wsLatestFees, athMcap: wsLatestAth,
     },
     wsPrev: wsPrevTs == null ? null : {
       ts: new Date(wsPrevTs),
       topHoldersPct: wsPrevTop10, bundlerPct: wsPrevBundlerP,
       phishingPct: wsPrevPhishing, insidersPct: wsPrevInsiders,
       holders: wsPrevHolders, freshWallets: wsPrevFresh, bundledWallets: wsPrevBundled,
+      devPct: wsPrevDev, snipersPct: wsPrevSnipers, rugPct: wsPrevRug,
+      totalFeesSol: wsPrevFees, athMcap: wsPrevAth,
     },
   };
 }
@@ -153,6 +178,28 @@ export async function accumDashboardRows(
       ORDER BY CASE ac.status
               WHEN 'watch' THEN 1 WHEN 'accumulation' THEN 2 WHEN 'high_confidence' THEN 3
               ELSE 0 END DESC,
+        sc.conviction DESC NULLS LAST
+      LIMIT 500`,
+  );
+  return (rows as unknown as any[]).map(mapRow);
+}
+
+/**
+ * Post-dump-mode dashboard: EVERY active-universe token whose latest post-dump status is
+ * 'pass' or 'unchecked' — deliberately NOT capped to the top-200-by-conviction window.
+ * Post-dump candidates are by definition low-conviction (deep drawdown, thin recent
+ * history) so the top-200 window would hide them entirely — same rationale as
+ * `accumDashboardRows`. 'fail' rows are excluded outright (nothing useful to show); 'pass'
+ * sorts before 'unchecked' so confirmed candidates lead, ties broken by conviction.
+ */
+export async function postDumpDashboardRows(): Promise<DashboardRow[]> {
+  const rows = await getDb().execute(
+    sql`${BASE}
+      WHERE (t.watchlist = true
+         OR EXISTS (SELECT 1 FROM token_snapshots sx
+                    WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours'))
+        AND pd.status IN ('pass', 'unchecked')
+      ORDER BY CASE pd.status WHEN 'pass' THEN 1 ELSE 0 END DESC,
         sc.conviction DESC NULLS LAST
       LIMIT 500`,
   );

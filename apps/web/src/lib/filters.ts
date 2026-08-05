@@ -8,11 +8,11 @@ export interface Filters {
   maxAgeHours: number | null;
   mcapBand: McapBand;
   accumMin: AccumMin;
-  view: 'quality' | 'all';
+  view: 'earlystage' | 'postdump' | 'all';
 }
 
 export const DEFAULT_FILTERS: Filters = {
-  safety: 'notfailed', minScore: 0, minLiq: null, maxAgeHours: null, mcapBand: 'any', accumMin: 'any', view: 'quality',
+  safety: 'notfailed', minScore: 0, minLiq: null, maxAgeHours: null, mcapBand: 'any', accumMin: 'any', view: 'earlystage',
 };
 
 const BANDS: Record<McapBand, { min?: number; max?: number }> = {
@@ -34,7 +34,7 @@ export function buildQuery(f: Filters, limit = 200): string {
   if (band.min != null) qs.set('mcapMin', String(band.min));
   if (band.max != null) qs.set('mcapMax', String(band.max));
   if (f.accumMin !== 'any') qs.set('accum', f.accumMin);
-  if (f.view === 'all') qs.set('view', 'all');
+  if (f.view !== 'earlystage') qs.set('view', f.view);
   qs.set('limit', String(limit));
   return qs.toString();
 }

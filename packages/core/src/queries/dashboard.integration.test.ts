@@ -1,9 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
-import { tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks, walletStats } from '../db/schema.js';
+import {
+  tokens, tokenSnapshots, safetyChecks, wallets, walletEvents, holderSamples, accumulationChecks, walletStats,
+  postDumpChecks,
+} from '../db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
-import { dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet, accumDashboardRows } from './dashboard.js';
+import {
+  dashboardRows, tokenDetail, holderSamplerTargets, activeRefreshSet, accumDashboardRows, postDumpDashboardRows,
+} from './dashboard.js';
 import { markRefreshAttempts } from '../repo/snapshots.js';
 import { insertScore } from '../repo/scores.js';
 import { seedConfig } from '../db/seed.js';
@@ -309,6 +314,65 @@ describe('accumDashboardRows (requires Postgres + migrations)', () => {
   });
 });
 
+describe('postDumpDashboardRows (requires Postgres + migrations)', () => {
+  // I2: the Post-Dump tab is an uncapped candidate list (pass+unchecked), same rationale
+  // as accumDashboardRows -- post-dump candidates are by definition low-conviction and
+  // would otherwise be hidden by the top-200-by-conviction window.
+  const CA_PASS = 'ITEST_PD_ROWS_PASS';
+  const CA_UNCHECKED = 'ITEST_PD_ROWS_UNCHECKED';
+  const CA_FAIL = 'ITEST_PD_ROWS_FAIL';
+  const CA_NO_CHECK = 'ITEST_PD_ROWS_NO_CHECK';
+  const ALL = [CA_PASS, CA_UNCHECKED, CA_FAIL, CA_NO_CHECK];
+  const fresh = new Date(Date.now() - 3600_000);
+
+  async function cleanup(): Promise<void> {
+    const db = getDb();
+    await db.delete(postDumpChecks).where(inArray(postDumpChecks.tokenCa, ALL));
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+  }
+
+  beforeAll(async () => {
+    await cleanup();
+    const db = getDb();
+    await db.insert(tokens).values(ALL.map((ca) => ({ ca })));
+    // all four active (fresh snapshot); none have scores -> outside any top-200 window
+    await db.insert(tokenSnapshots).values(ALL.map((tokenCa) => ({ tokenCa, ts: fresh, mcap: 500_000, source: 'dexscreener' })));
+    // CA_NO_CHECK deliberately has no post_dump_checks row at all.
+    await db.insert(postDumpChecks).values([
+      { tokenCa: CA_PASS, ts: fresh, status: 'pass', criteria: {}, windowH: 48 },
+      { tokenCa: CA_UNCHECKED, ts: fresh, status: 'unchecked', criteria: {}, windowH: 48 },
+      { tokenCa: CA_FAIL, ts: fresh, status: 'fail', criteria: {}, windowH: 48 },
+    ]);
+  });
+
+  afterAll(async () => {
+    await cleanup();
+    await closeDb();
+  });
+
+  it('includes pass and unchecked candidates', async () => {
+    const cas = (await postDumpDashboardRows()).map((r) => r.ca);
+    expect(cas).toContain(CA_PASS);
+    expect(cas).toContain(CA_UNCHECKED);
+  });
+
+  it('excludes fail and never-checked tokens', async () => {
+    const cas = (await postDumpDashboardRows()).map((r) => r.ca);
+    expect(cas).not.toContain(CA_FAIL);
+    expect(cas).not.toContain(CA_NO_CHECK);
+  });
+
+  it('pass sorts before unchecked', async () => {
+    const rows = await postDumpDashboardRows();
+    const iPass = rows.findIndex((r) => r.ca === CA_PASS);
+    const iUnchecked = rows.findIndex((r) => r.ca === CA_UNCHECKED);
+    expect(iPass).toBeGreaterThanOrEqual(0);
+    expect(iUnchecked).toBeGreaterThanOrEqual(0);
+    expect(iPass).toBeLessThan(iUnchecked);
+  });
+});
+
 describe('quality laterals on tokenDetail (requires Postgres + migrations)', () => {
   const CA = 'ITEST_QL_1';
   const fresh = new Date(Date.now() - 3600_000);
@@ -391,5 +455,101 @@ describe('quality laterals: same-ts tie-break (requires Postgres + migrations)',
     const row = await tokenDetail(CA);
     expect(row!.wsLatest!.freshWallets).toBe(200);
     expect(row!.wsPrev!.freshWallets).toBe(100);
+  });
+});
+
+describe('athMcapObserved parity on tokenDetail (requires Postgres + migrations, I3)', () => {
+  // Engine parity: GREATEST(high-water, full-retention snapshot max), NULL when both are null.
+  const CA_SNAPSHOT_ONLY = 'ITEST_ATH_SNAPSHOT_ONLY'; // no high-water; snapshot history has a max
+  const CA_HIGH_WATER_ONLY = 'ITEST_ATH_HIGH_WATER_ONLY'; // high-water set; snapshots all smaller
+  const CA_NEITHER = 'ITEST_ATH_NEITHER'; // no high-water, no snapshots -> null
+  const ALL = [CA_SNAPSHOT_ONLY, CA_HIGH_WATER_ONLY, CA_NEITHER];
+  const fresh = new Date(Date.now() - 3600_000);
+  const older = new Date(Date.now() - 5 * 3600_000);
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await db.insert(tokens).values([
+      { ca: CA_SNAPSHOT_ONLY },
+      { ca: CA_HIGH_WATER_ONLY, athMcapObserved: 900_000 },
+      { ca: CA_NEITHER },
+    ]);
+    await db.insert(tokenSnapshots).values([
+      { tokenCa: CA_SNAPSHOT_ONLY, ts: older, mcap: 1_500_000, source: 'dexscreener' },
+      { tokenCa: CA_SNAPSHOT_ONLY, ts: fresh, mcap: 200_000, source: 'dexscreener' },
+      { tokenCa: CA_HIGH_WATER_ONLY, ts: fresh, mcap: 60_000, source: 'dexscreener' },
+    ]);
+  });
+
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await closeDb();
+  });
+
+  it('token with only snapshot history (no high-water) gets athMcapObserved = snapshot max', async () => {
+    const row = await tokenDetail(CA_SNAPSHOT_ONLY);
+    expect(row!.athMcapObserved).toBe(1_500_000);
+  });
+
+  it('token with high-water above every snapshot mcap gets the high-water value', async () => {
+    const row = await tokenDetail(CA_HIGH_WATER_ONLY);
+    expect(row!.athMcapObserved).toBe(900_000);
+  });
+
+  it('token with neither high-water nor snapshots gets null, not 0', async () => {
+    const row = await tokenDetail(CA_NEITHER);
+    expect(row!.athMcapObserved).toBeNull();
+  });
+});
+
+describe('postDumpStatus lateral on tokenDetail (requires Postgres + migrations)', () => {
+  const CA = 'ITEST_PD_1';
+  const fresh = new Date(Date.now() - 3600_000);
+  const older = new Date(Date.now() - 2 * 3600_000);
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.execute(sql`DELETE FROM post_dump_checks WHERE token_ca = ${CA}`);
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await db.insert(tokens).values({ ca: CA });
+    // Older row with 'unchecked' status
+    await db.execute(sql`
+      INSERT INTO post_dump_checks (token_ca, ts, status, criteria, window_h)
+      VALUES (${CA}, ${older.toISOString()}::timestamptz, 'unchecked', ${JSON.stringify({})}::jsonb, 24)
+    `);
+    // Newer row with 'pass' status
+    await db.execute(sql`
+      INSERT INTO post_dump_checks (token_ca, ts, status, criteria, window_h)
+      VALUES (${CA}, ${fresh.toISOString()}::timestamptz, 'pass', ${JSON.stringify({})}::jsonb, 24)
+    `);
+  });
+  afterAll(async () => {
+    const db = getDb();
+    await db.execute(sql`DELETE FROM post_dump_checks WHERE token_ca = ${CA}`);
+    await db.delete(tokens).where(eq(tokens.ca, CA));
+    await closeDb();
+  });
+
+  it('returns postDumpStatus from the latest post_dump_checks row by ts DESC, id DESC', async () => {
+    const row = await tokenDetail(CA);
+    expect(row).not.toBeNull();
+    expect(row!.postDumpStatus).toBe('pass');
+  });
+
+  it('token with no post_dump_checks rows returns null postDumpStatus', async () => {
+    const row = await tokenDetail('ITEST_PD_NO_ROWS');
+    expect(row).toBeNull(); // unknown token; verify with a token that has no post_dump_checks
+    const other = 'ITEST_PD_NO_ROWS_TOKEN';
+    const db = getDb();
+    await db.delete(tokens).where(eq(tokens.ca, other));
+    await db.insert(tokens).values({ ca: other });
+    const detail = await tokenDetail(other);
+    expect(detail).not.toBeNull();
+    expect(detail!.postDumpStatus).toBeNull();
+    await db.delete(tokens).where(eq(tokens.ca, other));
   });
 });

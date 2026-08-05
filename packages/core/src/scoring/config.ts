@@ -34,6 +34,9 @@ export interface ScoringConfig {
   // v4+: pure quality-criteria thresholds (packages/core/src/scoring/quality.ts).
   // Optional for the same reason as `onchain`/`accumulation` -- stored v1/v2/v3 rows predate this field.
   quality?: QualityConfig;
+  // v5+: pure post-dump-entity thresholds (packages/core/src/scoring/postdump.ts).
+  // Optional for the same reason as `onchain`/`accumulation`/`quality` -- stored v1..v4 rows predate this field.
+  postdump?: PostDumpConfig;
 }
 
 /** Config slice consumed by `evaluateQuality` (see scoring/quality.ts) and the
@@ -70,6 +73,23 @@ export interface AccumulationConfig {
   extremeTop10Pct: number;
   minAccumClips: number;
   sampler: { capPerCycle: number; intervalMin: number; mcapMin: number; mcapMax: number };
+}
+
+/** Config slice consumed by `evaluatePostDump` (see scoring/postdump.ts) and the
+ *  post-dump-entity detector tier. Every threshold the engine compares against lives
+ *  here -- zero magic numbers in the evaluation logic itself. */
+export interface PostDumpConfig {
+  minAthMcap: number; drawdownMinPct: number; drawdownMaxPct: number;
+  top10Pct: number; devPct: number; insidersPct: number; snipersPct: number;
+  minHolders: number; rugPct: number; phishingPct: number; bundlerPct: number;
+  minTotalFeesSol: number; minLiquidityUsd: number; minVolume2dUsd: number;
+  maSharePct: number; maShortH: number; maLongH: number; windowH: number; minPricePoints: number;
+  // Share (%) of consecutive local-minima pairs that must rise for the higherLow criterion
+  // to read "met" -- replaces an earlier all-minima-strictly-rising check that passed 0/36
+  // live tokens (M4 whole-branch fix, user-ratified: price is dynamic, "mostly" rising is
+  // the honest bar).
+  higherLowSharePct: number;
+  detector: { capPerCycle: number; intervalMin: number };
 }
 
 export const DEFAULT_V1_CONFIG: ScoringConfig = {
@@ -152,6 +172,20 @@ export const DEFAULT_V4_CONFIG: ScoringConfig = {
   quality: DEFAULT_QUALITY_CONFIG,
 };
 
+export const DEFAULT_POSTDUMP_CONFIG: PostDumpConfig = {
+  minAthMcap: 750_000, drawdownMinPct: 90, drawdownMaxPct: 95,
+  top10Pct: 20, devPct: 0, insidersPct: 0, snipersPct: 45,
+  minHolders: 850, rugPct: 50, phishingPct: 25, bundlerPct: 25,
+  minTotalFeesSol: 50, minLiquidityUsd: 20_000, minVolume2dUsd: 70_000,
+  maSharePct: 80, maShortH: 20, maLongH: 50, windowH: 48, minPricePoints: 12,
+  higherLowSharePct: 60,
+  detector: { capPerCycle: 100, intervalMin: 10 },
+};
+
+export const DEFAULT_V5_CONFIG: ScoringConfig = {
+  ...DEFAULT_V4_CONFIG, version: 'v5', postdump: DEFAULT_POSTDUMP_CONFIG,
+};
+
 /** First tier (descending by min) whose min the value meets; 0 if none. */
 export function tierScore(value: number, tiers: Tier[]): number {
   for (const t of tiers) if (value >= t.min) return t.score;
@@ -166,11 +200,11 @@ export function ageScore(ageHours: number, bands: AgeBand[]): number {
 
 let cached: ScoringConfig | null = null;
 
-/** Load the active config row; fall back to DEFAULT_V4_CONFIG. Cached per process. */
+/** Load the active config row; fall back to DEFAULT_V5_CONFIG. Cached per process. */
 export async function getActiveConfig(): Promise<ScoringConfig> {
   if (cached) return cached;
   const rows = await getDb().select().from(configVersions).where(eq(configVersions.active, true)).limit(1);
-  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V4_CONFIG;
+  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V5_CONFIG;
   return cached;
 }
 
