@@ -75,7 +75,7 @@ export { insertScore } from './repo/scores.js';
 export {
   dashboardRows, accumDashboardRows, postDumpDashboardRows, tokenDetail, scoringInput, countTokens,
   activeRefreshSet, filterUnknownCas,
-  enrichmentTargets, holderSamplerTargets, gmgnStatsTargets,
+  enrichmentTargets, holderSamplerTargets, gmgnStatsTargets, watchlistRows,
   type DashboardRow, type ScoringInputRow,
 } from './queries/dashboard.js';
 export {
@@ -93,6 +93,7 @@ export {
   insertPostDumpCheck, latestPostDumpCheck,
 } from './repo/postDumpChecks.js';
 export { updateNarrative, type NarrativeUpdate } from './repo/narrative.js';
+export { setWatchlist } from './repo/watchlist.js';
 export {
   upsertWallet, setWalletActive, deleteWallet, listWallets, updateWalletCursor, insertWalletEvents,
   type WalletRow,

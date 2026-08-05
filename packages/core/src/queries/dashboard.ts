@@ -21,6 +21,7 @@ export interface DashboardRow {
   wsLatest: GmgnStatsRow | null; wsPrev: GmgnStatsRow | null;
   birdeyeHolders: number | null; vBuy24hUsd: number | null; buys24h: number | null;
   beBuys24h: number | null;
+  watchlistedAt: Date | null; watchPriceUsd: number | null;
 }
 
 // Correlated-subquery joins: latest snapshot, latest score, latest safety per token.
@@ -29,6 +30,7 @@ const BASE = sql`
     t.ca, t.name, t.symbol, t.pair_created_at AS "pairCreatedAt", t.first_seen_at AS "firstSeenAt",
     t.watchlist, t.narrative_note AS "narrativeNote", t.narrative_score AS "narrativeScore",
     t.image_url AS "imageUrl",
+    t.watchlisted_at AS "watchlistedAt", t.watch_price_usd AS "watchPriceUsd",
     -- Parity with the postDump engine's observedAthMcap: GREATEST(high-water,
     -- full-retention snapshot max). Reading only ath_mcap_observed here understated or
     -- blanked the column for tokens whose peak lives only in snapshot history and hasn't
@@ -121,6 +123,7 @@ function mapRow(r: any): DashboardRow {
     ...rest,
     pairCreatedAt: r.pairCreatedAt ? new Date(r.pairCreatedAt) : null,
     firstSeenAt: new Date(r.firstSeenAt),
+    watchlistedAt: r.watchlistedAt ? new Date(r.watchlistedAt) : null,
     snapshotTs: r.snapshotTs ? new Date(r.snapshotTs) : null,
     scoreTs: r.scoreTs ? new Date(r.scoreTs) : null,
     safetyTs: r.safetyTs ? new Date(r.safetyTs) : null,
@@ -152,6 +155,16 @@ export async function dashboardRows(limit = 200): Promise<DashboardRow[]> {
          OR EXISTS (SELECT 1 FROM token_snapshots sx
                     WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours')
       ORDER BY sc.conviction DESC NULLS LAST LIMIT ${n}`,
+  );
+  return (rows as unknown as any[]).map(mapRow);
+}
+
+/** The /watchlist page: every starred token, uncapped by conviction (starring a token
+ *  is the strongest user signal there is — it must never fall out of view). */
+export async function watchlistRows(): Promise<DashboardRow[]> {
+  const rows = await getDb().execute(
+    sql`${BASE} WHERE t.watchlist = true
+      ORDER BY t.watchlisted_at DESC NULLS LAST LIMIT 500`,
   );
   return (rows as unknown as any[]).map(mapRow);
 }
