@@ -20,6 +20,7 @@ import CopyCA from './CopyCA';
 import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 import Sparkline from './Sparkline';
 import AthCell from './AthCell';
+import StarButton from './StarButton';
 
 const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_110px_80px_70px_70px_70px_60px_56px_44px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
@@ -59,7 +60,7 @@ const col = createColumnHelper<ApiRow>();
 
 const TableRow = memo(function TableRow(props: {
   r: ApiRow; rank: number; delta: RowDelta | undefined; now: number;
-  onPreview: (ca: string) => void; onPreviewCancel: () => void;
+  onPreview: (ca: string) => void; onPreviewCancel: () => void; onToggled: () => void;
   style: CSSProperties; view: Filters['view'];
 }) {
   const { r, rank, delta, now, style, view } = props;
@@ -77,6 +78,7 @@ const TableRow = memo(function TableRow(props: {
         )}
       </div>
       <div className="flex items-center gap-2 min-w-0">
+        <StarButton ca={r.ca} watchlisted={r.watchlist} onToggled={props.onToggled} />
         <TokenAvatar imageUrl={r.imageUrl} symbol={r.symbol} />
         <div className="min-w-0">
           <div className="truncate">
@@ -282,7 +284,7 @@ export default function DashboardTable() {
               const r = sorted[vi.index]!.original;
               return (
                 <TableRow key={r.ca} r={r} rank={vi.index} delta={deltas.get(r.ca)} now={now} view={filters.view}
-                  onPreview={requestPreview} onPreviewCancel={cancelPreview}
+                  onPreview={requestPreview} onPreviewCancel={cancelPreview} onToggled={refresh}
                   style={{ position: 'absolute', top: 0, transform: `translateY(${vi.start}px)`, height: 44 }} />
               );
             })}
