@@ -1,10 +1,14 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** ★ toggle inside row links — must swallow the click so the row doesn't navigate. */
 export default function StarButton(props: { ca: string; watchlisted: boolean; onToggled: () => void }) {
   const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<boolean | null>(null); // immediate icon flip; poll refresh is authoritative
+  // Whenever the authoritative prop changes (poll refresh, or an external toggle e.g.
+  // the detail page's watchlist checkbox), drop the local shadow so we don't keep
+  // showing a stale optimistic icon after the real state has moved on.
+  useEffect(() => { setLocal(null); }, [props.watchlisted]);
   const on = local ?? props.watchlisted;
   return (
     <button
@@ -16,7 +20,8 @@ export default function StarButton(props: { ca: string; watchlisted: boolean; on
         setBusy(true);
         setLocal(!on);
         try {
-          await fetch(`/api/tokens/${props.ca}/watch`, { method: on ? 'DELETE' : 'POST' });
+          const res = await fetch(`/api/tokens/${props.ca}/watch`, { method: on ? 'DELETE' : 'POST' });
+          if (!res.ok) throw new Error(String(res.status));
           props.onToggled();
         } catch {
           setLocal(null); // revert on failure
