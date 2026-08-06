@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { evaluatePostDump } from './postdump.js';
-import { DEFAULT_POSTDUMP_CONFIG } from './config.js';
+import { DEFAULT_POSTDUMP_CONFIG, DEFAULT_POSTDUMP_CONFIG_V6 } from './config.js';
 
 const cfg = DEFAULT_POSTDUMP_CONFIG;
 // 98 hourly closes: 50h of high prices (10) then a dump to ~0.8 with rising lows above MAs…
@@ -53,6 +53,22 @@ describe('drawdown band — INCLUSIVE at both edges', () => {
   });
   it('no current mcap -> unchecked', () => {
     expect(at(null as unknown as number)).toBe('unchecked');
+  });
+});
+
+// Proves the band is config-driven end to end (not hardcoded in the engine): the v6
+// postdump block (drawdownMinPct: 80, drawdownMaxPct: 85) shifts what the engine reports
+// met/violated for the exact same inputs the 90-95 suite above uses.
+describe('drawdown band — config-driven (v6: 80-85 inclusive)', () => {
+  const atV6 = (mcap: number) =>
+    evaluatePostDump(mkInput({ series: { currentMcap: mcap } }), DEFAULT_POSTDUMP_CONFIG_V6).criteria.drawdown.status;
+  it('exactly 80% (mcap 200_000) -> met; exactly 85% (150_000) -> met', () => {
+    expect(atV6(200_000)).toBe('met');
+    expect(atV6(150_000)).toBe('met');
+  });
+  it('79% (210_000) -> violated; 86% (140_000) -> violated', () => {
+    expect(atV6(210_000)).toBe('violated');
+    expect(atV6(140_000)).toBe('violated');
   });
 });
 

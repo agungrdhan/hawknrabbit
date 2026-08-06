@@ -234,7 +234,7 @@ export default function DashboardTable() {
         <div className="py-16 text-center text-sm text-neutral-500">
           No tokens in the post-dump zone yet.
           <p className="mt-1 text-xs text-neutral-600">
-            The detector scans for coins down 90–95% from ATH with bottoming structure — candidates appear as the detector cycles (~10min).
+            The detector scans for coins down 80–85% from ATH with bottoming structure — candidates appear as the detector cycles (~10min).
           </p>
         </div>
       ) : rows.length === 0 && !error && filters.view === 'earlystage' && filters.accumMin === 'any' ? (

@@ -10,17 +10,17 @@ describe('athPill', () => {
     expect(athPill(1_000_000, 960_000)).toEqual({ label: '≈ATH', tone: 'near' });
   });
   it('post-dump band inclusive at both edges -> zone', () => {
-    expect(athPill(1_000_000, 100_000).tone).toBe('zone'); // exactly 90%
-    expect(athPill(1_000_000, 50_000).tone).toBe('zone');  // exactly 95%
-    expect(athPill(1_000_000, 100_000).label).toBe('↓90%');
+    expect(athPill(1_000_000, 200_000).tone).toBe('zone'); // exactly 80%
+    expect(athPill(1_000_000, 150_000).tone).toBe('zone'); // exactly 85%
+    expect(athPill(1_000_000, 200_000).label).toBe('↓80%');
   });
-  it('rounds pct to a single shared value before banding and labeling: 89.5% rounds to 90 -> zone, not down', () => {
-    const p = athPill(1_000_000, 105_000); // raw pct 89.5
-    expect(p.label).toBe('↓90%');
+  it('rounds pct to a single shared value before banding and labeling: 79.5% rounds to 80 -> zone, not down', () => {
+    const p = athPill(1_000_000, 205_000); // raw pct 79.5
+    expect(p.label).toBe('↓80%');
     expect(p.tone).toBe('zone');
   });
   it('outside band -> down (red)', () => {
-    expect(athPill(1_000_000, 200_000).tone).toBe('down'); // 80%
-    expect(athPill(1_000_000, 40_000).tone).toBe('down');  // 96%
+    expect(athPill(1_000_000, 300_000).tone).toBe('down'); // 70%
+    expect(athPill(1_000_000, 100_000).tone).toBe('down'); // 90% -- was the zone edge pre-v6, now DOWN
   });
 });

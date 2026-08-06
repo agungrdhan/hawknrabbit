@@ -186,6 +186,17 @@ export const DEFAULT_V5_CONFIG: ScoringConfig = {
   ...DEFAULT_V4_CONFIG, version: 'v5', postdump: DEFAULT_POSTDUMP_CONFIG,
 };
 
+// v6: post-dump drawdown band narrows from 90-95% to 80-85% (inclusive both edges).
+// DEFAULT_POSTDUMP_CONFIG itself stays 90/95 -- it's v5's stored jsonb baseline -- so this
+// spreads it with the two overrides rather than mutating the shared default.
+export const DEFAULT_POSTDUMP_CONFIG_V6: PostDumpConfig = {
+  ...DEFAULT_POSTDUMP_CONFIG, drawdownMinPct: 80, drawdownMaxPct: 85,
+};
+
+export const DEFAULT_V6_CONFIG: ScoringConfig = {
+  ...DEFAULT_V5_CONFIG, version: 'v6', postdump: DEFAULT_POSTDUMP_CONFIG_V6,
+};
+
 /** First tier (descending by min) whose min the value meets; 0 if none. */
 export function tierScore(value: number, tiers: Tier[]): number {
   for (const t of tiers) if (value >= t.min) return t.score;
@@ -200,11 +211,11 @@ export function ageScore(ageHours: number, bands: AgeBand[]): number {
 
 let cached: ScoringConfig | null = null;
 
-/** Load the active config row; fall back to DEFAULT_V5_CONFIG. Cached per process. */
+/** Load the active config row; fall back to DEFAULT_V6_CONFIG. Cached per process. */
 export async function getActiveConfig(): Promise<ScoringConfig> {
   if (cached) return cached;
   const rows = await getDb().select().from(configVersions).where(eq(configVersions.active, true)).limit(1);
-  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V5_CONFIG;
+  cached = (rows[0]?.weightsThresholds as ScoringConfig | undefined) ?? DEFAULT_V6_CONFIG;
   return cached;
 }
 
