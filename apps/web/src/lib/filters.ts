@@ -23,6 +23,20 @@ const BANDS: Record<McapBand, { min?: number; max?: number }> = {
   gt10m: { min: 10_000_000 },
 };
 
+/**
+ * Pure: the patch a tab-bar click applies on top of the view change itself.
+ * Post-dump candidates are near-always hard-failed by the generic conviction gates
+ * (concentration rises after a dump) -- the tab's own 15 criteria are the safety lens for
+ * this tab, not the shared Safety filter. Switching INTO 'postdump' auto-sets Safety to
+ * 'all'; switching AWAY resets it to the default 'notfailed'. Only fires on an actual tab
+ * change (callers already guard `nextView !== f.view` before calling this) -- a manual
+ * Safety change the user makes afterwards, in either state, is left alone.
+ * (user-ratified 2026-08-06)
+ */
+export function viewTabPatch(nextView: Filters['view']): Pick<Filters, 'view' | 'safety'> {
+  return { view: nextView, safety: nextView === 'postdump' ? 'all' : 'notfailed' };
+}
+
 /** Pure: filters -> /api/tokens querystring. Defaults are omitted. */
 export function buildQuery(f: Filters, limit = 200): string {
   const qs = new URLSearchParams();

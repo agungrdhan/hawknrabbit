@@ -1,5 +1,5 @@
 'use client';
-import type { Filters, McapBand } from '@/lib/filters';
+import { viewTabPatch, type Filters, type McapBand } from '@/lib/filters';
 
 const BAND_LABELS: Record<McapBand, string> = {
   any: 'Any mcap', lt100k: '< $100K', '100k-1m': '$100K–1M', '1m-10m': '$1M–10M', gt10m: '> $10M',
@@ -18,7 +18,9 @@ export default function FilterBar(props: {
     <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-400">
       <div className="flex gap-1">
         {TABS.map((t) => (
-          <button key={t.v} onClick={() => { if (t.v !== f.view) set({ view: t.v }); }}
+          // viewTabPatch (lib/filters.ts) carries the Safety auto-set that comes with a
+          // tab switch (user-ratified 2026-08-06) -- only fires when actually changing tabs.
+          <button key={t.v} onClick={() => { if (t.v !== f.view) set(viewTabPatch(t.v)); }}
             className={`rounded border px-2 py-0.5 ${f.view === t.v
               ? 'border-emerald-700 text-emerald-400' : 'border-neutral-700 text-neutral-500 hover:text-neutral-300'}`}>
             {t.label}
