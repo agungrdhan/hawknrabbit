@@ -42,9 +42,10 @@ const TableRow = memo(function TableRow(props: {
   const { r, rank, delta, now, style, view } = props;
   const fr = freshness(r.scoreTs ?? r.snapshotTs);
   const isNew = delta?.isNew || now - new Date(r.firstSeenAt).getTime() < NEW_BADGE_MS;
+  const zoneWatch = view === 'postdump' && r.postDumpZoneWatch === true;
   return (
     <Link href={`/token/${r.ca}`} style={style}
-      className={`${GRID} text-xs border-b border-neutral-900 hover:bg-neutral-900 absolute w-full`}>
+      className={`${GRID} text-xs border-b border-neutral-900 hover:bg-neutral-900 absolute w-full ${zoneWatch ? 'opacity-60' : ''}`}>
       <div className="text-neutral-600 flex items-center gap-1">
         {rank + 1}
         {delta?.rankDelta != null && (
@@ -87,7 +88,7 @@ const TableRow = memo(function TableRow(props: {
         {r.trackedWallets == null ? '—' : r.trackedWallets}
       </div>
       <div><AccumPill status={r.accumStatus} /></div>
-      <div>{view === 'postdump' ? <PostDumpBadge status={r.postDumpStatus} /> : <QualityBadge quality={r.quality} />}</div>
+      <div>{view === 'postdump' ? <PostDumpBadge status={r.postDumpStatus} zoneWatch={zoneWatch} /> : <QualityBadge quality={r.quality} />}</div>
       <div>{ageLabel(r.pairCreatedAt, r.firstSeenAt)}</div>
       <div className={
         r.hardFail || r.failReasons.length ? 'text-red-400'

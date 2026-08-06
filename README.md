@@ -12,6 +12,7 @@ Solana-first research scanner: discovery → snapshots → hard safety gates →
 - 24h price sparklines per row.
 - Always-on Quality view: 10 GMGN/market criteria (two-tier: market strict, GMGN lenient-until-checked), 🚩 fresh/bundled ratio flags, avg-buy column.
 - Post-Dump scanner tab: 15-criterion bottom-fishing screen (ATH drawdown band, dev/snipers/rug intel, higher-low + MA20/50 structure from own history).
+- Zone-watch rows (in-band, no structure yet) show greyed with a "no floor yet" tag instead of hiding.
 - Lifetime ATH column ($ATH + drawdown pill, emerald in the 80–85% post-dump zone) — Birdeye once-ever backfill + monotonic high-water.
 - Watchlist: one-click ★ with price baseline, /watchlist page with since-★ multiple (7.2x pills).
 
