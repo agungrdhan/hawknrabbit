@@ -375,8 +375,37 @@ describe('postDumpDashboardRows (requires Postgres + migrations)', () => {
   const CA_UNCHECKED = 'ITEST_PD_ROWS_UNCHECKED';
   const CA_FAIL = 'ITEST_PD_ROWS_FAIL';
   const CA_NO_CHECK = 'ITEST_PD_ROWS_NO_CHECK';
-  const ALL = [CA_PASS, CA_UNCHECKED, CA_FAIL, CA_NO_CHECK];
+  const CA_ZONE_WATCH = 'ITEST_PD_ROWS_ZONE_WATCH';
+  const CA_FAIL_LIQ = 'ITEST_PD_ROWS_FAIL_LIQ';
+  const ALL = [CA_PASS, CA_UNCHECKED, CA_FAIL, CA_NO_CHECK, CA_ZONE_WATCH, CA_FAIL_LIQ];
   const fresh = new Date(Date.now() - 3600_000);
+
+  // Amendment (2026-08-06): zone-watch — status 'fail', drawdown 'met' (in-band), and every
+  // violated criterion confined to {higherLow, maStructure}. Everything else met/unchecked.
+  const zoneWatchCriteria = {
+    ath: { status: 'met', detail: 'ath' },
+    drawdown: { status: 'met', detail: 'drawdown' },
+    top10: { status: 'met', detail: 'top10' },
+    dev: { status: 'met', detail: 'dev' },
+    insiders: { status: 'met', detail: 'insiders' },
+    snipers: { status: 'met', detail: 'snipers' },
+    holders: { status: 'unchecked', detail: 'holders' },
+    rug: { status: 'met', detail: 'rug' },
+    phishing: { status: 'met', detail: 'phishing' },
+    bundler: { status: 'met', detail: 'bundler' },
+    fees: { status: 'met', detail: 'fees' },
+    liquidity: { status: 'met', detail: 'liquidity' },
+    volume2d: { status: 'met', detail: 'volume2d' },
+    higherLow: { status: 'violated', detail: 'higherLow' },
+    maStructure: { status: 'violated', detail: 'maStructure' },
+  };
+
+  // Control: also fail-with-drawdown-met, but liquidity is violated too -- must stay hidden
+  // (any violation outside {higherLow, maStructure} disqualifies zone-watch).
+  const failLiqCriteria = {
+    ...zoneWatchCriteria,
+    liquidity: { status: 'violated', detail: 'liquidity' },
+  };
 
   async function cleanup(): Promise<void> {
     const db = getDb();
@@ -389,13 +418,15 @@ describe('postDumpDashboardRows (requires Postgres + migrations)', () => {
     await cleanup();
     const db = getDb();
     await db.insert(tokens).values(ALL.map((ca) => ({ ca })));
-    // all four active (fresh snapshot); none have scores -> outside any top-200 window
+    // all active (fresh snapshot); none have scores -> outside any top-200 window
     await db.insert(tokenSnapshots).values(ALL.map((tokenCa) => ({ tokenCa, ts: fresh, mcap: 500_000, source: 'dexscreener' })));
     // CA_NO_CHECK deliberately has no post_dump_checks row at all.
     await db.insert(postDumpChecks).values([
       { tokenCa: CA_PASS, ts: fresh, status: 'pass', criteria: {}, windowH: 48 },
       { tokenCa: CA_UNCHECKED, ts: fresh, status: 'unchecked', criteria: {}, windowH: 48 },
       { tokenCa: CA_FAIL, ts: fresh, status: 'fail', criteria: {}, windowH: 48 },
+      { tokenCa: CA_ZONE_WATCH, ts: fresh, status: 'fail', criteria: zoneWatchCriteria, windowH: 48 },
+      { tokenCa: CA_FAIL_LIQ, ts: fresh, status: 'fail', criteria: failLiqCriteria, windowH: 48 },
     ]);
   });
 
@@ -423,6 +454,31 @@ describe('postDumpDashboardRows (requires Postgres + migrations)', () => {
     expect(iPass).toBeGreaterThanOrEqual(0);
     expect(iUnchecked).toBeGreaterThanOrEqual(0);
     expect(iPass).toBeLessThan(iUnchecked);
+  });
+
+  // Amendment (2026-08-06): zone-watch rows include and surface via postDumpZoneWatch,
+  // sorted AFTER pass and unchecked (pass > unchecked > zone-watch).
+  it('includes the zone-watch candidate with postDumpZoneWatch true, sorted after pass and unchecked', async () => {
+    const rows = await postDumpDashboardRows();
+    const zoneWatchRow = rows.find((r) => r.ca === CA_ZONE_WATCH);
+    expect(zoneWatchRow).toBeTruthy();
+    expect(zoneWatchRow?.postDumpZoneWatch).toBe(true);
+
+    const iPass = rows.findIndex((r) => r.ca === CA_PASS);
+    const iUnchecked = rows.findIndex((r) => r.ca === CA_UNCHECKED);
+    const iZoneWatch = rows.findIndex((r) => r.ca === CA_ZONE_WATCH);
+    expect(iPass).toBeLessThan(iZoneWatch);
+    expect(iUnchecked).toBeLessThan(iZoneWatch);
+  });
+
+  // A fail with a violation outside {higherLow, maStructure} (here: liquidity) must stay
+  // hidden even though drawdown is 'met' -- zone-watch is strict about WHICH criteria failed.
+  it('excludes a fail whose liquidity criterion is violated, and reports postDumpZoneWatch false via tokenDetail', async () => {
+    const cas = (await postDumpDashboardRows()).map((r) => r.ca);
+    expect(cas).not.toContain(CA_FAIL_LIQ);
+
+    const detail = await tokenDetail(CA_FAIL_LIQ);
+    expect(detail?.postDumpZoneWatch).toBe(false);
   });
 });
 

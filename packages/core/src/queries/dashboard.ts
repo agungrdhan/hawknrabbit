@@ -18,6 +18,12 @@ export interface DashboardRow {
   imageUrl: string | null; txns24h: number | null; trackedWallets: number | null;
   accumStatus: string | null;
   postDumpStatus: string | null;
+  /** Strict zone-watch definition (2026-08-06 amendment): latest post-dump check is
+   *  'fail', drawdown criterion is 'met' (in-band), and every violated criterion is
+   *  confined to {higherLow, maStructure} — i.e. the ONLY thing missing is bottoming
+   *  structure. Any other violation (ATH size, liquidity, volume, GMGN caps) means this
+   *  stays false and the row stays hidden from the Post-Dump tab. */
+  postDumpZoneWatch: boolean | null;
   wsLatest: GmgnStatsRow | null; wsPrev: GmgnStatsRow | null;
   birdeyeHolders: number | null; vBuy24hUsd: number | null; buys24h: number | null;
   beBuys24h: number | null;
@@ -52,6 +58,7 @@ const BASE = sql`
     tw.n AS "trackedWallets",
     ac.status AS "accumStatus",
     pd.status AS "postDumpStatus",
+    pd.zone_watch AS "postDumpZoneWatch",
     hs.holders AS "birdeyeHolders",
     sn.buys_24h AS "buys24h",
     ws1.ts AS "wsLatestTs", ws1.top_holders_pct AS "wsLatestTop10", ws1.bundler_pct AS "wsLatestBundler",
@@ -89,7 +96,14 @@ const BASE = sql`
     SELECT a.status FROM accumulation_checks a WHERE a.token_ca = t.ca ORDER BY a.ts DESC LIMIT 1
   ) ac ON true
   LEFT JOIN LATERAL (
-    SELECT p.status FROM post_dump_checks p WHERE p.token_ca = t.ca ORDER BY p.ts DESC, p.id DESC LIMIT 1
+    SELECT p.status,
+      (p.status = 'fail'
+       AND p.criteria->'drawdown'->>'status' = 'met'
+       AND NOT EXISTS (
+         SELECT 1 FROM jsonb_each(p.criteria) k
+         WHERE k.value->>'status' = 'violated' AND k.key NOT IN ('higherLow', 'maStructure')
+       )) AS zone_watch
+    FROM post_dump_checks p WHERE p.token_ca = t.ca ORDER BY p.ts DESC, p.id DESC LIMIT 1
   ) pd ON true
   LEFT JOIN LATERAL (
     SELECT h.holders FROM holder_samples h WHERE h.token_ca = t.ca ORDER BY h.ts DESC LIMIT 1
@@ -199,11 +213,12 @@ export async function accumDashboardRows(
 
 /**
  * Post-dump-mode dashboard: EVERY active-universe token whose latest post-dump status is
- * 'pass' or 'unchecked' — deliberately NOT capped to the top-200-by-conviction window.
- * Post-dump candidates are by definition low-conviction (deep drawdown, thin recent
- * history) so the top-200 window would hide them entirely — same rationale as
- * `accumDashboardRows`. 'fail' rows are excluded outright (nothing useful to show); 'pass'
- * sorts before 'unchecked' so confirmed candidates lead, ties broken by conviction.
+ * 'pass' or 'unchecked', PLUS zone-watch rows (fail, but in-band and missing only bottoming
+ * structure — see `postDumpZoneWatch` on `DashboardRow`) — deliberately NOT capped to the
+ * top-200-by-conviction window. Post-dump candidates are by definition low-conviction (deep
+ * drawdown, thin recent history) so the top-200 window would hide them entirely — same
+ * rationale as `accumDashboardRows`. Other 'fail' rows are excluded outright (nothing useful
+ * to show); 'pass' sorts before 'unchecked' before zone-watch, ties broken by conviction.
  */
 export async function postDumpDashboardRows(): Promise<DashboardRow[]> {
   const rows = await getDb().execute(
@@ -211,8 +226,8 @@ export async function postDumpDashboardRows(): Promise<DashboardRow[]> {
       WHERE (t.watchlist = true
          OR EXISTS (SELECT 1 FROM token_snapshots sx
                     WHERE sx.token_ca = t.ca AND sx.ts > now() - interval '48 hours'))
-        AND pd.status IN ('pass', 'unchecked')
-      ORDER BY CASE pd.status WHEN 'pass' THEN 1 ELSE 0 END DESC,
+        AND (pd.status IN ('pass', 'unchecked') OR pd.zone_watch)
+      ORDER BY CASE WHEN pd.status = 'pass' THEN 2 WHEN pd.status = 'unchecked' THEN 1 ELSE 0 END DESC,
         sc.conviction DESC NULLS LAST
       LIMIT 500`,
   );

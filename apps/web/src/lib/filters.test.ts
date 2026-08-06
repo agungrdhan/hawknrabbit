@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildQuery, DEFAULT_FILTERS } from './filters.js';
+import { buildQuery, viewTabPatch, DEFAULT_FILTERS } from './filters.js';
 
 describe('buildQuery', () => {
   it('defaults produce only the limit param', () => {
@@ -26,5 +26,19 @@ describe('buildQuery', () => {
     expect(buildQuery({ ...DEFAULT_FILTERS, view: 'postdump' })).toContain('view=postdump');
     expect(buildQuery({ ...DEFAULT_FILTERS, view: 'all' })).toContain('view=all');
     expect(buildQuery(DEFAULT_FILTERS)).not.toContain('view=');
+  });
+});
+
+// user-ratified 2026-08-06: switching INTO postdump auto-sets Safety to 'all'; switching
+// away resets it to the default 'notfailed'. FilterBar's tab onClick delegates to this
+// pure helper (guarding the actual-change check itself, same as before) so the behavior
+// is unit-testable without jsdom/component rendering.
+describe('viewTabPatch', () => {
+  it('switching into postdump sets safety to all', () => {
+    expect(viewTabPatch('postdump')).toEqual({ view: 'postdump', safety: 'all' });
+  });
+  it('switching to earlystage or all resets safety to notfailed', () => {
+    expect(viewTabPatch('earlystage')).toEqual({ view: 'earlystage', safety: 'notfailed' });
+    expect(viewTabPatch('all')).toEqual({ view: 'all', safety: 'notfailed' });
   });
 });

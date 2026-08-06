@@ -85,3 +85,9 @@ Whole-branch review of the M4 branch surfaced four findings against the live 36-
 
 ### Amendment (2026-08-06, user-directed): drawdown band 90–95% → 80–85%
 Criterion #2's band becomes ≥80% AND ≤85% (inclusive). Implemented as config **v6** (v5 immutable/inactive per versioning discipline): `drawdownMinPct: 80`, `drawdownMaxPct: 85`. All UI copies of the band (AthCell zone pill, PostDumpChecklist label, Post-Dump empty state, README) move with it.
+
+### Amendment (2026-08-06, user-directed): zone-watch state on the Post-Dump tab
+In-band-but-no-structure tokens surface instead of hiding. **Definition (strict):** latest check `status = 'fail'` AND `criteria.drawdown.status = 'met'` AND every violated criterion ∈ {higherLow, maStructure} — i.e. the ONLY thing missing is bottoming structure; any other violation (ath size, liquidity, volume, GMGN caps) keeps the token hidden. Derived at query time from the stored criteria jsonb (engine verdicts stay pass/fail/unchecked). Surfacing: `postDumpDashboardRows` includes zone-watch rows ORDERED last (pass > unchecked > zone-watch); the tab renders them at reduced opacity with a neutral "no floor yet" tag in place of the Q badge; the empty state shows only when even zone-watch is empty. `DashboardRow/ApiRow.postDumpZoneWatch: boolean`.
+
+### Amendment (2026-08-06, user-ratified): Post-Dump tab defaults Safety to All
+Post-dump candidates are near-always hard-failed by the generic conviction gates (concentration rises after a dump) — the tab's own 15 criteria are the safety lens for this tab, not the shared Safety filter. Switching the tab bar's view INTO `postdump` auto-sets Safety to `all`; switching AWAY resets it to the default `notfailed`. The auto-set only fires at the moment of tab switch (`FilterBar.tsx`'s tab `onClick`, via the pure `viewTabPatch` helper in `lib/filters.ts`) — a manual Safety change made afterwards, in either state, is left alone.

@@ -34,8 +34,10 @@ export async function enrichRows(
   // redundant against `postDumpDashboardRows`'s own WHERE clause when the row source is
   // that query, but still meaningful when rows came from `accumDashboardRows` (accum mode
   // takes priority over view=postdump for row source; this filter still applies on top).
+  // Amendment (2026-08-06): zone-watch rows (in-band, missing only bottoming structure)
+  // also pass this allowlist -- they surface greyed rather than hide.
   const viewed = view === 'earlystage' ? withQuality.filter((r) => r.quality.verdict !== 'fail')
-    : view === 'postdump' ? withQuality.filter((r) => r.postDumpStatus === 'pass' || r.postDumpStatus === 'unchecked')
+    : view === 'postdump' ? withQuality.filter((r) => r.postDumpStatus === 'pass' || r.postDumpStatus === 'unchecked' || r.postDumpZoneWatch === true)
     : withQuality;
 
   const sparkMap = await sparklines(viewed.map((r) => r.ca));
