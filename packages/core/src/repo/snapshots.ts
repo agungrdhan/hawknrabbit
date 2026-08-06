@@ -52,6 +52,17 @@ export async function insertSnapshot(m: TokenMetrics, source: string): Promise<v
       WHERE ca = ${m.ca}
     `);
   }
+  // I1 fill-in: setWatchlist only captures a baseline from a snapshot <15min old at star
+  // time; a star against a stale/missing snapshot leaves watch_price_usd null. This is the
+  // seam that fills it in — the FIRST fresh price after starring becomes the baseline (IS
+  // NULL guard means it never overwrites a baseline that already landed). Starring promotes
+  // a token to the refresh head (activeRefreshSet), so this lands within ~90s of starring.
+  if (m.priceUsd != null) {
+    await getDb().execute(sql`
+      UPDATE tokens SET watch_price_usd = ${m.priceUsd}
+      WHERE ca = ${m.ca} AND watchlist = true AND watch_price_usd IS NULL
+    `);
+  }
 }
 
 export async function insertSafety(ca: string, gate: GateResult, ts: Date): Promise<void> {

@@ -32,6 +32,11 @@ export const tokens = pgTable('tokens', {
   // response, even empty history). Pre-tracking peaks are immutable and post-tracking
   // peaks arrive via the snapshot high-water update, so a stamped token is never refetched.
   athBackfilledAt: timestamp('ath_backfilled_at', { withTimezone: true }),
+  // ★ baseline: set by setWatchlist(on) from the latest snapshot price at star time;
+  // cleared on unstar. Re-starring starts a fresh baseline. Null price at star time
+  // stays null (honest '—' multiple) — never backfilled retroactively.
+  watchlistedAt: timestamp('watchlisted_at', { withTimezone: true }),
+  watchPriceUsd: doublePrecision('watch_price_usd'),
 });
 
 export const tokenSnapshots = pgTable('token_snapshots', {

@@ -21,6 +21,7 @@ export interface QualityResult {
 export interface ApiRow {
   ca: string; name: string; symbol: string;
   pairCreatedAt: string | null; firstSeenAt: string; watchlist: boolean;
+  watchlistedAt: string | null; watchPriceUsd: number | null;
   priceUsd: number | null; mcap: number | null; liquidityUsd: number | null; volume24h: number | null;
   athMcapObserved: number | null;
   snapshotTs: string | null; conviction: number | null; momentum6h: number | null;
