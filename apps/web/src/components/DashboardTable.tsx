@@ -21,35 +21,11 @@ import BubblesButton, { useBubblesLightbox } from './BubblesHover';
 import Sparkline from './Sparkline';
 import AthCell from './AthCell';
 import StarButton from './StarButton';
+import { TokenAvatar } from './TokenAvatar';
 
 const GRID = 'grid grid-cols-[56px_2.4fr_64px_80px_90px_60px_90px_110px_80px_70px_70px_70px_60px_56px_44px_60px_100px_90px] gap-x-2 px-2 items-center';
 const NEW_BADGE_MS = 5 * 60_000;
 const FLASH_MS = 4_000;
-
-export function TokenAvatar({ imageUrl, symbol }: { imageUrl: string | null; symbol: string }) {
-  return (
-    <>
-      {imageUrl && (
-        <img
-          src={imageUrl}
-          alt=""
-          className="h-6 w-6 rounded-full flex-shrink-0"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            e.currentTarget.style.display = 'none';
-            e.currentTarget.nextElementSibling?.classList.remove('hidden');
-          }}
-        />
-      )}
-      <div
-        className={`h-6 w-6 rounded-full bg-neutral-800 border border-neutral-700 grid place-items-center text-[10px] text-neutral-400 flex-shrink-0 ${imageUrl ? 'hidden' : ''}`}
-      >
-        {symbol[0] ?? '?'}
-      </div>
-    </>
-  );
-}
 
 function deltaClass(d: number | null | undefined, now: number, changedAt?: number): string {
   if (d == null || changedAt == null || now - changedAt > FLASH_MS) return '';

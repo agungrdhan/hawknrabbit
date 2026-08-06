@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ApiRow } from '@/hooks/useTokenPolling';
 import { usd, ageLabel, freshness, volMc, shortCa } from '@/lib/format';
-import { TokenAvatar } from './DashboardTable';
+import { TokenAvatar } from './TokenAvatar';
 import CopyCA from './CopyCA';
 import Sparkline from './Sparkline';
 import AthCell from './AthCell';

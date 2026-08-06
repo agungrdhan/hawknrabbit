@@ -274,6 +274,11 @@ export async function scoringInput(ca: string): Promise<ScoringInputRow | null> 
  * Rotates on last refresh *attempt* (see markRefreshAttempts), not last successful snapshot:
  * delisted tokens never earn a new snapshot, so snapshot-based ordering left them
  * permanently stalest and they clogged the entire capped head, starving live tokens.
+ *
+ * M5 minor: a starred token with no snapshot in 48h is dead (delisted/rugged) and would
+ * otherwise squat the refresh head forever purely by virtue of t.watchlist = true, starving
+ * live tokens exactly like the delisted case above. Priority is starred-AND-ALIVE first;
+ * a dead star falls back to competing on last_refresh_at like everyone else.
  */
 export async function activeRefreshSet(cap = 150): Promise<string[]> {
   const n = Math.max(1, Math.min(1000, Math.floor(cap)));
@@ -282,7 +287,11 @@ export async function activeRefreshSet(cap = 150): Promise<string[]> {
     WHERE t.watchlist = true
        OR EXISTS (SELECT 1 FROM token_snapshots s
                   WHERE s.token_ca = t.ca AND s.ts > now() - interval '48 hours')
-    ORDER BY t.watchlist DESC, t.last_refresh_at ASC NULLS FIRST
+    ORDER BY (t.watchlist AND EXISTS (
+                SELECT 1 FROM token_snapshots sf
+                WHERE sf.token_ca = t.ca AND sf.ts > now() - interval '48 hours'
+              )) DESC,
+      t.last_refresh_at ASC NULLS FIRST
     LIMIT ${n}
   `);
   return (rows as unknown as any[]).map((r) => r.ca as string);

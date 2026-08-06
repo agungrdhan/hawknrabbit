@@ -10,13 +10,19 @@ export default function StarButton(props: { ca: string; watchlisted: boolean; on
   // showing a stale optimistic icon after the real state has moved on.
   useEffect(() => { setLocal(null); }, [props.watchlisted]);
   const on = local ?? props.watchlisted;
+  const label = on ? 'Remove from watchlist' : 'Add to watchlist';
   return (
     <button
-      title={on ? 'Remove from watchlist' : 'Add to watchlist'}
-      disabled={busy}
+      title={label}
+      aria-label={label}
       onClick={async (e) => {
         e.preventDefault();
         e.stopPropagation();
+        // Guard instead of `disabled={busy}`: Safari can dispatch a click on a
+        // disabled button through to the ancestor <Link>, navigating the row
+        // mid-toggle. An in-handler early return blocks the double-fire without
+        // ever disabling the element.
+        if (busy) return;
         setBusy(true);
         setLocal(!on);
         try {

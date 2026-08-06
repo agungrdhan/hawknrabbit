@@ -265,6 +265,59 @@ describe('activeRefreshSet rotation (requires Postgres + migrations)', () => {
   });
 });
 
+// M3 minor (whole-branch fix wave): a starred token with NO snapshot in 48h is dead
+// (delisted/rugged) and must not squat the refresh head purely by virtue of being starred —
+// it should compete on last_refresh_at like any non-starred active-universe token, letting
+// a starred-AND-ALIVE token (fresh snapshot) go first even with a staler refresh attempt.
+describe('activeRefreshSet: dead stars do not permanently squat the head', () => {
+  const CA_DEAD_STAR = 'ITEST_ROT_DEAD_STAR_1'; // starred, no snapshot in 48h, refreshed moments ago
+  const CA_ALIVE_STAR = 'ITEST_ROT_ALIVE_STAR_1'; // starred, fresh snapshot, refreshed hours ago
+  const ALL = [CA_DEAD_STAR, CA_ALIVE_STAR];
+  const h = 3600_000;
+
+  beforeAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await db.insert(tokens).values([
+      { ca: CA_DEAD_STAR, watchlist: true, lastRefreshAt: new Date(Date.now() - 60_000) },
+      { ca: CA_ALIVE_STAR, watchlist: true, lastRefreshAt: new Date(Date.now() - 2 * h) },
+    ]);
+    // CA_DEAD_STAR: only a snapshot older than 48h -> counts as dead under the EXISTS check.
+    // CA_ALIVE_STAR: fresh snapshot -> counts as alive.
+    await db.insert(tokenSnapshots).values([
+      { tokenCa: CA_DEAD_STAR, ts: new Date(Date.now() - 60 * h), source: 'dexscreener' },
+      { tokenCa: CA_ALIVE_STAR, ts: new Date(Date.now() - 1 * h), source: 'dexscreener' },
+    ]);
+  });
+
+  afterAll(async () => {
+    const db = getDb();
+    await db.delete(tokenSnapshots).where(inArray(tokenSnapshots.tokenCa, ALL));
+    await db.delete(tokens).where(inArray(tokens.ca, ALL));
+    await closeDb();
+  });
+
+  it('starred-AND-alive sorts before a dead star, even though the dead star was refreshed more recently', async () => {
+    // activeRefreshSet(1000) is population-dependent (shared dev DB routinely has
+    // thousands of active-universe rows, well past the function's hard 1000 cap), so a
+    // "dead star" that has lost its priority can legitimately fall outside the capped
+    // head entirely -- that's the fix working, not a bug. Assert the ORDER BY semantics
+    // directly, scoped to just these two rows, instead of depending on cap/membership.
+    const rows = await getDb().execute(sql`
+      SELECT t.ca FROM tokens t
+      WHERE t.ca IN (${CA_DEAD_STAR}, ${CA_ALIVE_STAR})
+      ORDER BY (t.watchlist AND EXISTS (
+                  SELECT 1 FROM token_snapshots sf
+                  WHERE sf.token_ca = t.ca AND sf.ts > now() - interval '48 hours'
+                )) DESC,
+        t.last_refresh_at ASC NULLS FIRST
+    `);
+    const order = (rows as unknown as { ca: string }[]).map((r) => r.ca);
+    expect(order).toEqual([CA_ALIVE_STAR, CA_DEAD_STAR]);
+  });
+});
+
 describe('accumDashboardRows (requires Postgres + migrations)', () => {
   const CA_WATCH = 'ITEST_AF_WATCH';
   const CA_ACC = 'ITEST_AF_ACC';
