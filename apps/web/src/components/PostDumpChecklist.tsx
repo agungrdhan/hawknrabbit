@@ -2,7 +2,7 @@ import { usd, freshness } from '@/lib/format';
 
 const ORDER = ['ath', 'drawdown', 'top10', 'dev', 'insiders', 'snipers', 'holders', 'rug', 'phishing', 'bundler', 'fees', 'liquidity', 'volume2d', 'higherLow', 'maStructure'];
 const LABELS: Record<string, string> = {
-  ath: 'ATH mcap > $750K', drawdown: 'Down 90–95% from ATH', top10: 'Top-10 holders < 20%',
+  ath: 'ATH mcap > $750K', drawdown: 'Down 80–85% from ATH', top10: 'Top-10 holders < 20%',
   dev: 'Dev holding = 0%', insiders: 'Insiders = 0%', snipers: 'Snipers < 45%', holders: 'Holders > 850',
   rug: 'Dev rug history < 50%', phishing: 'Phishing < 25%', bundler: 'Bundler < 25%',
   fees: 'Total fees > 50 SOL', liquidity: 'Liquidity > $20K', volume2d: 'Volume 2d > $70K',

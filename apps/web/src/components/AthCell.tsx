@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { usd } from '@/lib/format';
 
-/** Drawdown pill tone; 90–95 inclusive mirrors DEFAULT_POSTDUMP_CONFIG's band (client-side
+/** Drawdown pill tone; 80–85 inclusive mirrors the ACTIVE config's band (v6) (client-side
  *  copy — a config change must update this too, same tradeoff as the checklist labels). */
 export function athPill(athMcap: number | null, mcap: number | null):
   { label: string; tone: 'none' | 'near' | 'zone' | 'down' } {
@@ -14,7 +14,7 @@ export function athPill(athMcap: number | null, mcap: number | null):
   const r = Math.round(pct);
   if (r < 5) return { label: '≈ATH', tone: 'near' };
   const label = `↓${r}%`;
-  return { label, tone: r >= 90 && r <= 95 ? 'zone' : 'down' };
+  return { label, tone: r >= 80 && r <= 85 ? 'zone' : 'down' };
 }
 
 const TONE = {
